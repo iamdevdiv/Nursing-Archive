@@ -53,7 +53,7 @@ const pdfSchema = new mongoose.Schema(
     },
     hasPdf: {
       type: Boolean,
-      default: true,
+      default: false,
     },
     hasDocx: {
       type: Boolean,

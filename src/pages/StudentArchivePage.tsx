@@ -750,13 +750,14 @@ export const StudentArchivePage: React.FC = () => {
                                 <span>View</span>
                               </button>
 
-                              {/* Direct Download Button */}
+                              {/* Direct Download Button (PDF) */}
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const cleanTitle = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
                                   const link = document.createElement("a");
                                   link.href = getPdfDownloadUrl(pdf._id);
-                                  link.download = pdf.displayName;
+                                  link.download = `${cleanTitle}.pdf`;
                                   document.body.appendChild(link);
                                   link.click();
                                   document.body.removeChild(link);
@@ -773,9 +774,10 @@ export const StudentArchivePage: React.FC = () => {
                               <button
                                 type="button"
                                 onClick={() => {
+                                  const cleanTitle = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
                                   const link = document.createElement("a");
                                   link.href = getPdfDownloadUrl(pdf._id);
-                                  link.download = pdf.displayName;
+                                  link.download = `${cleanTitle}.docx`;
                                   document.body.appendChild(link);
                                   link.click();
                                   document.body.removeChild(link);
@@ -783,7 +785,7 @@ export const StudentArchivePage: React.FC = () => {
                                 className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 text-xs font-bold text-white shadow-sm shadow-teal-500/20 transition-all duration-150 hover:from-teal-600 hover:to-emerald-600 hover:shadow-md hover:shadow-teal-500/30 active:scale-95"
                               >
                                 <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-y-0.5" />
-                                <span>Download Document</span>
+                                <span>Download Word (.docx)</span>
                               </button>
                             </div>
                           )}

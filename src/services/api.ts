@@ -112,13 +112,20 @@ export const getAdminFormatDownloadUrl = (id: string, format: "pdf" | "docx") =>
 // Helper to check if a document is displayed as a PDF to the user (supports inline viewing)
 export const isPdfDocument = (doc: {
   activeFormat?: "pdf" | "docx";
+  originalFormat?: "pdf" | "docx" | "doc";
   hasPdf?: boolean;
+  pdfKey?: string | null;
   filename?: string;
   originalName?: string;
   mimeType?: string;
   displayName?: string;
 }): boolean => {
   if (doc.activeFormat === "docx") return false;
+  if (doc.originalFormat === "docx" || doc.originalFormat === "doc") {
+    // DOCX original ONLY counts as PDF if pdfKey is present or hasPdf is true
+    if (!doc.pdfKey && doc.hasPdf !== true) return false;
+    return doc.activeFormat !== "docx";
+  }
   if (doc.activeFormat === "pdf") return true;
   if (doc.hasPdf === true) return true;
   if (doc.mimeType === "application/pdf") return true;
@@ -129,20 +136,15 @@ export const isPdfDocument = (doc: {
 // Helper to check if a document is displayed as a Word Document (DOCX / DOC)
 export const isDocxDocument = (doc: {
   activeFormat?: "pdf" | "docx";
-  hasDocx?: boolean;
+  originalFormat?: "pdf" | "docx" | "doc";
+  hasPdf?: boolean;
+  pdfKey?: string | null;
   filename?: string;
   originalName?: string;
   mimeType?: string;
   displayName?: string;
 }): boolean => {
-  if (doc.activeFormat === "docx") return true;
-  if (doc.activeFormat === "pdf") return false;
-  const name = (doc.originalName || doc.filename || doc.displayName || "").toLowerCase();
-  return (
-    name.endsWith(".docx") ||
-    name.endsWith(".doc") ||
-    (doc.mimeType ? doc.mimeType.includes("word") : false)
-  );
+  return !isPdfDocument(doc);
 };
 
 export default api;

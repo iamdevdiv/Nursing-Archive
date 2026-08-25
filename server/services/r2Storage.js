@@ -169,13 +169,13 @@ export const uploadBufferWithKeyToR2 = async (fileBuffer, key, mimeType = "appli
 /**
  * Generate a high-speed presigned URL for inline viewing (PDFs only)
  */
-export const getR2PresignedViewUrl = async (key, displayName, originalName = "") => {
+export const getR2PresignedViewUrl = async (key, displayName, targetExt = ".pdf") => {
   const client = getR2Client();
   if (!client) return null;
 
   const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
-  const ext = path.extname(key) || path.extname(originalName) || ".pdf";
-  const contentType = getMimeTypeFromExt(ext);
+  const ext = targetExt.startsWith(".") ? targetExt : `.${targetExt}`;
+  const contentType = ext.toLowerCase() === ".pdf" ? "application/pdf" : getMimeTypeFromExt(ext);
   const baseName = displayName.replace(/\.(pdf|docx|doc)$/i, "");
   const safeFilename = `${baseName}${ext}`;
 
@@ -183,7 +183,7 @@ export const getR2PresignedViewUrl = async (key, displayName, originalName = "")
     Bucket: bucketName,
     Key: key,
     ResponseContentType: contentType,
-    ResponseContentDisposition: `inline; filename="${encodeURIComponent(safeFilename)}"`,
+    ResponseContentDisposition: `inline; filename="${encodeURIComponent(safeFilename)}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`,
   });
 
   // URL expires in 1 hour (3600 seconds)
@@ -193,13 +193,17 @@ export const getR2PresignedViewUrl = async (key, displayName, originalName = "")
 /**
  * Generate a high-speed presigned URL for direct downloading (PDF & DOCX)
  */
-export const getR2PresignedDownloadUrl = async (key, displayName, originalName = "") => {
+export const getR2PresignedDownloadUrl = async (key, displayName, targetExt = ".pdf") => {
   const client = getR2Client();
   if (!client) return null;
 
   const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
-  const ext = path.extname(key) || path.extname(originalName) || ".pdf";
-  const contentType = getMimeTypeFromExt(ext);
+  const ext = targetExt.startsWith(".") ? targetExt : `.${targetExt}`;
+  const contentType = ext.toLowerCase() === ".docx"
+    ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    : ext.toLowerCase() === ".doc"
+    ? "application/msword"
+    : "application/pdf";
   const baseName = displayName.replace(/\.(pdf|docx|doc)$/i, "");
   const safeFilename = `${baseName}${ext}`;
 
@@ -207,7 +211,7 @@ export const getR2PresignedDownloadUrl = async (key, displayName, originalName =
     Bucket: bucketName,
     Key: key,
     ResponseContentType: contentType,
-    ResponseContentDisposition: `attachment; filename="${encodeURIComponent(safeFilename)}"`,
+    ResponseContentDisposition: `attachment; filename="${encodeURIComponent(safeFilename)}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`,
   });
 
   // URL expires in 1 hour (3600 seconds)

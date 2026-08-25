@@ -119,20 +119,29 @@ router.get("/:id/view", async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);
     if (!pdf) {
-      return res.status(404).send("PDF document not found");
+      return res.status(404).send("Document not found");
     }
 
-    // Only PDFs can be previewed inline
-    if (pdf.activeFormat === "docx" || (!pdf.hasPdf && pdf.originalFormat !== "pdf")) {
+    // Determine target PDF key
+    let targetKey = null;
+    if (pdf.pdfKey) {
+      targetKey = pdf.pdfKey;
+    } else if (
+      pdf.originalFormat === "pdf" ||
+      (pdf.mimeType && pdf.mimeType === "application/pdf") ||
+      (pdf.originalName && pdf.originalName.toLowerCase().endsWith(".pdf"))
+    ) {
+      targetKey = pdf.r2Key || pdf.filename;
+    }
+
+    if (!targetKey) {
       return res.status(400).send("Word (.docx) documents cannot be previewed inline in browser tabs. Please use the download button.");
     }
-
-    const targetKey = pdf.pdfKey || pdf.r2Key || pdf.filename;
 
     // Cloudflare R2 Storage (Direct high-speed presigned stream/redirect)
     if (pdf.storageType === "r2" || targetKey) {
       try {
-        const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, pdf.originalName);
+        const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
         if (presignedUrl) {
           return res.redirect(presignedUrl);
         }
@@ -141,7 +150,7 @@ router.get("/:id/view", async (req, res) => {
         res.setHeader("Content-Type", "application/pdf");
         res.setHeader(
           "Content-Disposition",
-          `inline; filename="${encodeURIComponent(pdf.displayName)}.pdf"`
+          `inline; filename="${encodeURIComponent(pdf.displayName)}.pdf"; filename*=UTF-8''${encodeURIComponent(pdf.displayName)}.pdf`
         );
         return r2Stream.pipe(res);
       } catch (r2Err) {
@@ -183,20 +192,41 @@ router.get("/:id/download", async (req, res) => {
 
     const requestedFormat = (req.query.format || "").toString().toLowerCase();
 
-    // Determine target format & key
-    let targetFormat = pdf.activeFormat || "pdf";
-    let targetKey = pdf.r2Key || pdf.filename;
+    // Determine target format & target key
+    let targetFormat = "pdf";
+    let targetKey = null;
 
-    if (requestedFormat === "docx" && pdf.hasDocx) {
+    if (requestedFormat === "docx") {
       targetFormat = "docx";
-      targetKey = pdf.docxKey || pdf.r2Key || pdf.filename;
-    } else if (requestedFormat === "pdf" && pdf.hasPdf) {
+      targetKey = pdf.docxKey || (pdf.originalFormat === "docx" || pdf.originalFormat === "doc" ? (pdf.r2Key || pdf.filename) : null);
+    } else if (requestedFormat === "pdf") {
       targetFormat = "pdf";
-      targetKey = pdf.pdfKey || pdf.r2Key || pdf.filename;
-    } else if (targetFormat === "docx") {
-      targetKey = pdf.docxKey || pdf.r2Key || pdf.filename;
+      targetKey = pdf.pdfKey || (pdf.originalFormat === "pdf" ? (pdf.r2Key || pdf.filename) : null);
+    } else if (pdf.activeFormat === "docx") {
+      targetFormat = "docx";
+      targetKey = pdf.docxKey || (pdf.originalFormat === "docx" || pdf.originalFormat === "doc" ? (pdf.r2Key || pdf.filename) : null);
     } else {
-      targetKey = pdf.pdfKey || pdf.r2Key || pdf.filename;
+      // PDF is active
+      if (pdf.pdfKey) {
+        targetFormat = "pdf";
+        targetKey = pdf.pdfKey;
+      } else if (
+        pdf.originalFormat === "pdf" ||
+        (pdf.mimeType && pdf.mimeType === "application/pdf") ||
+        (pdf.originalName && pdf.originalName.toLowerCase().endsWith(".pdf"))
+      ) {
+        targetFormat = "pdf";
+        targetKey = pdf.r2Key || pdf.filename;
+      } else {
+        // Fallback: only docx available in storage
+        targetFormat = "docx";
+        targetKey = pdf.docxKey || pdf.r2Key || pdf.filename;
+      }
+    }
+
+    // Safety fallback
+    if (!targetKey) {
+      targetKey = pdf.pdfKey || pdf.docxKey || pdf.r2Key || pdf.filename;
     }
 
     const ext = targetFormat === "docx" ? ".docx" : ".pdf";
@@ -206,7 +236,7 @@ router.get("/:id/download", async (req, res) => {
     // Cloudflare R2 Storage (Direct download presigned redirect)
     if (pdf.storageType === "r2" || targetKey) {
       try {
-        const presignedDownloadUrl = await getR2PresignedDownloadUrl(targetKey, baseName, downloadName);
+        const presignedDownloadUrl = await getR2PresignedDownloadUrl(targetKey, baseName, ext);
         if (presignedDownloadUrl) {
           return res.redirect(presignedDownloadUrl);
         }
@@ -219,7 +249,7 @@ router.get("/:id/download", async (req, res) => {
         res.setHeader("Content-Type", mimeType);
         res.setHeader(
           "Content-Disposition",
-          `attachment; filename="${encodeURIComponent(downloadName)}"`
+          `attachment; filename="${encodeURIComponent(downloadName)}"; filename*=UTF-8''${encodeURIComponent(downloadName)}`
         );
         return r2Stream.pipe(res);
       } catch (r2Err) {
@@ -615,15 +645,39 @@ router.put("/:id", requireAdmin, async (req, res) => {
       pdf.displayName = displayName.trim();
     }
 
-    // Toggle activeFormat for student view (Only if format is available)
+    // Toggle activeFormat for student view
     if (activeFormat) {
-      if (activeFormat === "pdf" && pdf.hasPdf) {
-        pdf.activeFormat = "pdf";
-        pdf.r2Key = pdf.pdfKey || pdf.r2Key;
-        pdf.filename = pdf.pdfKey || pdf.filename;
-        if (pdf.pdfFileSize) pdf.fileSize = pdf.pdfFileSize;
-        pdf.mimeType = "application/pdf";
-      } else if (activeFormat === "docx" && pdf.hasDocx) {
+      if (activeFormat === "pdf") {
+        // If document doesn't have pdfKey yet but was uploaded as DOCX, attempt conversion on demand
+        if (
+          !pdf.pdfKey &&
+          (pdf.docxKey || pdf.originalFormat === "docx" || pdf.originalFormat === "doc") &&
+          isAdobeConfigured()
+        ) {
+          try {
+            const docxSourceKey = pdf.docxKey || pdf.r2Key || pdf.filename;
+            const docxBuffer = await getR2ObjectBuffer(docxSourceKey);
+            const convertedPdfBuffer = await convertDocxToPdfBuffer(docxBuffer, pdf.originalName || "document.docx");
+            const convertedPdfKey = `documents/${Date.now()}-${uuidv4().substring(0, 8)}.pdf`;
+            await uploadBufferWithKeyToR2(convertedPdfBuffer, convertedPdfKey, "application/pdf");
+            pdf.pdfKey = convertedPdfKey;
+            pdf.hasPdf = true;
+            pdf.pdfFileSize = convertedPdfBuffer.length;
+            console.log(`On-demand Adobe conversion succeeded for ${pdf._id}. Saved PDF: ${convertedPdfKey}`);
+          } catch (convertErr) {
+            console.error("On-demand conversion during edit failed:", convertErr.message);
+          }
+        }
+
+        if (pdf.pdfKey || pdf.originalFormat === "pdf") {
+          pdf.activeFormat = "pdf";
+          pdf.hasPdf = true;
+          pdf.r2Key = pdf.pdfKey || pdf.r2Key;
+          pdf.filename = pdf.pdfKey || pdf.filename;
+          if (pdf.pdfFileSize) pdf.fileSize = pdf.pdfFileSize;
+          pdf.mimeType = "application/pdf";
+        }
+      } else if (activeFormat === "docx") {
         pdf.activeFormat = "docx";
         pdf.r2Key = pdf.docxKey || pdf.r2Key;
         pdf.filename = pdf.docxKey || pdf.filename;
