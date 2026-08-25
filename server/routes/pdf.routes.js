@@ -114,6 +114,37 @@ router.get("/available-semesters", requireStudentOrAdmin, async (req, res) => {
   }
 });
 
+// Helper to ensure PDF key exists (converts on-the-fly if needed)
+async function ensurePdfKey(pdf) {
+  if (pdf.pdfKey) return pdf.pdfKey;
+  if (pdf.originalFormat === "pdf") return pdf.r2Key || pdf.filename;
+
+  // If original is DOCX and Adobe is configured, convert on the fly!
+  if ((pdf.docxKey || pdf.originalFormat === "docx" || pdf.originalFormat === "doc") && isAdobeConfigured()) {
+    try {
+      const docxSourceKey = pdf.docxKey || pdf.r2Key || pdf.filename;
+      console.log(`On-demand converting DOCX (${docxSourceKey}) to PDF...`);
+      const docxBuffer = await getR2ObjectBuffer(docxSourceKey);
+      const convertedPdfBuffer = await convertDocxToPdf(
+        docxBuffer,
+        pdf.mimeType || "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+      );
+      const convertedPdfKey = docxSourceKey.replace(/\.(docx|doc)$/i, "") + "-converted.pdf";
+      await uploadBufferWithKeyToR2(convertedPdfBuffer, convertedPdfKey, "application/pdf");
+
+      pdf.pdfKey = convertedPdfKey;
+      pdf.hasPdf = true;
+      pdf.pdfFileSize = convertedPdfBuffer.length;
+      await pdf.save();
+      console.log(`On-demand conversion saved to PDF key: ${convertedPdfKey}`);
+      return convertedPdfKey;
+    } catch (err) {
+      console.error("On-demand conversion failed:", err.message);
+    }
+  }
+  return null;
+}
+
 // 3. View PDF inline (Open in new tab without downloading)
 router.get("/:id/view", async (req, res) => {
   try {
@@ -122,17 +153,8 @@ router.get("/:id/view", async (req, res) => {
       return res.status(404).send("Document not found");
     }
 
-    // Determine target PDF key
-    let targetKey = null;
-    if (pdf.pdfKey) {
-      targetKey = pdf.pdfKey;
-    } else if (
-      pdf.originalFormat === "pdf" ||
-      (pdf.mimeType && pdf.mimeType === "application/pdf") ||
-      (pdf.originalName && pdf.originalName.toLowerCase().endsWith(".pdf"))
-    ) {
-      targetKey = pdf.r2Key || pdf.filename;
-    }
+    // Determine target PDF key (ensure PDF exists or convert on-the-fly)
+    const targetKey = await ensurePdfKey(pdf);
 
     if (!targetKey) {
       return res.status(400).send("Word (.docx) documents cannot be previewed inline in browser tabs. Please use the download button.");
@@ -201,24 +223,22 @@ router.get("/:id/download", async (req, res) => {
       targetKey = pdf.docxKey || (pdf.originalFormat === "docx" || pdf.originalFormat === "doc" ? (pdf.r2Key || pdf.filename) : null);
     } else if (requestedFormat === "pdf") {
       targetFormat = "pdf";
-      targetKey = pdf.pdfKey || (pdf.originalFormat === "pdf" ? (pdf.r2Key || pdf.filename) : null);
+      targetKey = await ensurePdfKey(pdf);
+      if (!targetKey) {
+        // PDF could not be generated, fallback to docx
+        targetFormat = "docx";
+        targetKey = pdf.docxKey || pdf.r2Key || pdf.filename;
+      }
     } else if (pdf.activeFormat === "docx") {
       targetFormat = "docx";
       targetKey = pdf.docxKey || (pdf.originalFormat === "docx" || pdf.originalFormat === "doc" ? (pdf.r2Key || pdf.filename) : null);
     } else {
       // PDF is active
-      if (pdf.pdfKey) {
+      targetKey = await ensurePdfKey(pdf);
+      if (targetKey) {
         targetFormat = "pdf";
-        targetKey = pdf.pdfKey;
-      } else if (
-        pdf.originalFormat === "pdf" ||
-        (pdf.mimeType && pdf.mimeType === "application/pdf") ||
-        (pdf.originalName && pdf.originalName.toLowerCase().endsWith(".pdf"))
-      ) {
-        targetFormat = "pdf";
-        targetKey = pdf.r2Key || pdf.filename;
       } else {
-        // Fallback: only docx available in storage
+        // Fallback to DOCX
         targetFormat = "docx";
         targetKey = pdf.docxKey || pdf.r2Key || pdf.filename;
       }
