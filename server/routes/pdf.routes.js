@@ -1,0 +1,317 @@
+import express from "express";
+import path from "path";
+import fs from "fs";
+import { Pdf } from "../models/Pdf.js";
+import { upload, uploadDir } from "../middleware/upload.js";
+import { requireAdmin, requireStudentOrAdmin } from "../middleware/auth.js";
+import { toTitleCase } from "../utils/titleCase.js";
+
+const router = express.Router();
+
+// 1. Get PDFs list (supports filter by semester, subject, and search query)
+router.get("/", requireStudentOrAdmin, async (req, res) => {
+  try {
+    const { semester, subject, search } = req.query;
+
+    const filter = {};
+
+    if (semester) {
+      filter.semester = Number(semester);
+    }
+
+    if (subject && subject.trim() !== "") {
+      filter.subject = subject.trim();
+    }
+
+    if (search && search.trim() !== "") {
+      const searchRegex = new RegExp(search.trim(), "i");
+      filter.$or = [
+        { displayName: searchRegex },
+        { subject: searchRegex },
+      ];
+    }
+
+    const pdfs = await Pdf.find(filter).sort({ createdAt: -1 });
+
+    return res.json({
+      success: true,
+      count: pdfs.length,
+      pdfs,
+    });
+  } catch (error) {
+    console.error("Error fetching PDFs:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch PDF documents",
+      error: error.message,
+    });
+  }
+});
+
+// 2. Get distinct subjects (optionally filtered by semester)
+router.get("/subjects", requireStudentOrAdmin, async (req, res) => {
+  try {
+    const { semester } = req.query;
+    const filter = {};
+    if (semester) {
+      filter.semester = Number(semester);
+    }
+
+    const subjects = await Pdf.distinct("subject", filter);
+    subjects.sort();
+
+    return res.json({
+      success: true,
+      subjects,
+    });
+  } catch (error) {
+    console.error("Error fetching subjects:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch subjects",
+      error: error.message,
+    });
+  }
+});
+
+// 2b. Get available semesters (semesters that have at least one uploaded PDF)
+router.get("/available-semesters", requireStudentOrAdmin, async (req, res) => {
+  try {
+    const distinctSemesters = await Pdf.distinct("semester");
+    // Sort numerically 1-8
+    const sorted = distinctSemesters.map(Number).sort((a, b) => a - b);
+
+    return res.json({
+      success: true,
+      semesters: sorted,
+    });
+  } catch (error) {
+    console.error("Error fetching available semesters:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch available semesters",
+      error: error.message,
+    });
+  }
+});
+
+// 3. View PDF inline (Open in new tab without downloading)
+router.get("/:id/view", async (req, res) => {
+  try {
+    const pdf = await Pdf.findById(req.params.id);
+    if (!pdf) {
+      return res.status(404).send("PDF document not found");
+    }
+
+    const filePath = path.join(uploadDir, pdf.filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).send("PDF file missing from storage");
+    }
+
+    const safeFilename = encodeURIComponent(
+      pdf.displayName.endsWith(".pdf") ? pdf.displayName : `${pdf.displayName}.pdf`
+    );
+
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader(
+      "Content-Disposition",
+      `inline; filename="${safeFilename}"; filename*=UTF-8''${safeFilename}`
+    );
+
+    const fileStream = fs.createReadStream(filePath);
+    fileStream.pipe(res);
+  } catch (error) {
+    console.error("Error viewing PDF:", error);
+    return res.status(500).send("Error streaming PDF");
+  }
+});
+
+// 4. Download PDF directly (Attachment header)
+router.get("/:id/download", async (req, res) => {
+  try {
+    const pdf = await Pdf.findById(req.params.id);
+    if (!pdf) {
+      return res.status(404).send("PDF document not found");
+    }
+
+    const filePath = path.join(uploadDir, pdf.filename);
+    if (!fs.existsSync(filePath)) {
+      return res.status(404).send("PDF file missing from storage");
+    }
+
+    const downloadName = pdf.displayName.endsWith(".pdf")
+      ? pdf.displayName
+      : `${pdf.displayName}.pdf`;
+
+    return res.download(filePath, downloadName, (err) => {
+      if (err && !res.headersSent) {
+        console.error("Download error:", err);
+        return res.status(500).send("Error downloading file");
+      }
+    });
+  } catch (error) {
+    console.error("Error initiating download:", error);
+    return res.status(500).send("Error downloading PDF");
+  }
+});
+
+// 5. Upload new PDF (Admin only)
+router.post(
+  "/upload",
+  requireAdmin,
+  upload.single("file"),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid PDF file to upload",
+        });
+      }
+
+      const { semester, subject, displayName } = req.body;
+
+      if (!semester || !subject || !displayName) {
+        // Remove uploaded file if validation fails
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+        return res.status(400).json({
+          success: false,
+          message: "Semester (1-8), Subject Name, and Display Name are required",
+        });
+      }
+
+      const parsedSemester = Number(semester);
+      if (isNaN(parsedSemester) || parsedSemester < 1 || parsedSemester > 8) {
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+        return res.status(400).json({
+          success: false,
+          message: "Semester must be a number between 1 and 8",
+        });
+      }
+
+      // Titlecase subject and display name
+      const titlecasedSubject = toTitleCase(subject);
+      const titlecasedDisplayName = toTitleCase(displayName);
+
+      const newPdf = await Pdf.create({
+        displayName: titlecasedDisplayName,
+        subject: titlecasedSubject,
+        semester: parsedSemester,
+        filename: req.file.filename,
+        originalName: req.file.originalname,
+        fileSize: req.file.size,
+        mimeType: req.file.mimetype || "application/pdf",
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "PDF uploaded successfully",
+        pdf: newPdf,
+      });
+    } catch (error) {
+      console.error("PDF upload error:", error);
+      if (req.file && fs.existsSync(req.file.path)) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch (_) {}
+      }
+      return res.status(500).json({
+        success: false,
+        message: "Failed to upload PDF",
+        error: error.message,
+      });
+    }
+  }
+);
+
+// 6. Update PDF metadata (Admin only)
+router.put("/:id", requireAdmin, async (req, res) => {
+  try {
+    const { semester, subject, displayName } = req.body;
+    const pdf = await Pdf.findById(req.params.id);
+
+    if (!pdf) {
+      return res.status(404).json({
+        success: false,
+        message: "PDF not found",
+      });
+    }
+
+    if (semester !== undefined) {
+      const sem = Number(semester);
+      if (isNaN(sem) || sem < 1 || sem > 8) {
+        return res.status(400).json({
+          success: false,
+          message: "Semester must be between 1 and 8",
+        });
+      }
+      pdf.semester = sem;
+    }
+
+    if (subject && subject.trim()) {
+      pdf.subject = toTitleCase(subject);
+    }
+
+    if (displayName && displayName.trim()) {
+      pdf.displayName = toTitleCase(displayName);
+    }
+
+    await pdf.save();
+
+    return res.json({
+      success: true,
+      message: "PDF updated successfully",
+      pdf,
+    });
+  } catch (error) {
+    console.error("Error updating PDF:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update PDF",
+      error: error.message,
+    });
+  }
+});
+
+// 7. Delete PDF (Admin only)
+router.delete("/:id", requireAdmin, async (req, res) => {
+  try {
+    const pdf = await Pdf.findById(req.params.id);
+    if (!pdf) {
+      return res.status(404).json({
+        success: false,
+        message: "PDF record not found",
+      });
+    }
+
+    // Remove file from disk
+    const filePath = path.join(uploadDir, pdf.filename);
+    if (fs.existsSync(filePath)) {
+      try {
+        fs.unlinkSync(filePath);
+      } catch (fileErr) {
+        console.warn("Could not delete file from disk:", fileErr.message);
+      }
+    }
+
+    await Pdf.findByIdAndDelete(req.params.id);
+
+    return res.json({
+      success: true,
+      message: "PDF removed from archive successfully",
+    });
+  } catch (error) {
+    console.error("Error deleting PDF:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete PDF",
+      error: error.message,
+    });
+  }
+});
+
+export default router;
