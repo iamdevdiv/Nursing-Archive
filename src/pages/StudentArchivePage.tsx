@@ -20,6 +20,7 @@ import {
   LogOut,
   FolderOpen,
   X,
+  Sparkles,
   ExternalLink,
   Heart,
 } from "lucide-react";

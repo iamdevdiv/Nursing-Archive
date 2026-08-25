@@ -7,6 +7,8 @@ import {
   ShieldCheck,
   Lock,
   KeyRound,
+  CheckCircle,
+  AlertCircle,
   Eye,
   EyeOff,
 } from "lucide-react";
