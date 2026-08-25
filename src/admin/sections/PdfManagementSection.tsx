@@ -15,8 +15,6 @@ import {
   AlertCircle,
   BookOpen,
   X,
-  Sparkles,
-  Layers,
 } from "lucide-react";
 
 import api, { PdfItem, getPdfViewUrl, getPdfDownloadUrl } from "../../services/api";

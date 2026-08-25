@@ -12,7 +12,6 @@ import {
   LogOut,
   Lock,
   GraduationCap,
-  Sparkles,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 

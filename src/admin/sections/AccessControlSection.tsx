@@ -11,8 +11,6 @@ import {
   Trash2,
   Sparkles,
   Search,
-  CheckCircle,
-  AlertCircle,
   Copy,
   Check,
   RefreshCw,

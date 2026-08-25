@@ -6,7 +6,6 @@ import {
   HardDrive,
   KeyRound,
   ArrowUpRight,
-  Sparkles,
   ExternalLink,
 } from "lucide-react";
 
