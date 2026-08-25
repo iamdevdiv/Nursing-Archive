@@ -16,17 +16,31 @@ import adminRoutes from "./routes/admin.routes.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Load env from current directory or root directory
+// Load env from server or root directory
 dotenv.config({ path: path.join(__dirname, ".env") });
 dotenv.config({ path: path.join(__dirname, "../.env") });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Connect to Database
-connectDB().then(async () => {
+// Middleware to ensure DB connection on every request (essential for serverless)
+app.use(async (req, res, next) => {
   try {
-    // Seed initial default config if database is newly created
+    await connectDB();
+    next();
+  } catch (err) {
+    console.error("[Database Middleware Error]", err.message);
+    res.status(500).json({
+      success: false,
+      message: "Database connection failed",
+      error: err.message,
+    });
+  }
+});
+
+// Seed initial default config if database is newly created
+const initSystemConfig = async () => {
+  try {
     const existing = await Config.findOne({ key: "system_config" });
     if (!existing) {
       const defaultUniversalHash = await bcrypt.hash("change-me-student", 10);
@@ -46,11 +60,11 @@ connectDB().then(async () => {
       );
     }
   } catch (err) {
-    console.error("[System Init Error] Could not initialize config:", err.message);
+    console.warn("[System Init Notice] Config check:", err.message);
   }
-});
+};
 
-// Middleware
+// Global Middleware
 app.use(
   cors({
     origin: true, // Reflect request origin to support both localhost and vercel domains
@@ -61,10 +75,12 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan("dev"));
 
-// Serve static uploads
+// Serve static uploads for local dev fallback
 const uploadsPath = path.join(__dirname, "uploads");
 if (!fs.existsSync(uploadsPath)) {
-  fs.mkdirSync(uploadsPath, { recursive: true });
+  try {
+    fs.mkdirSync(uploadsPath, { recursive: true });
+  } catch (_) {}
 }
 app.use("/uploads", express.static(uploadsPath));
 
@@ -79,6 +95,7 @@ app.get("/api/health", (req, res) => {
     status: "online",
     timestamp: new Date().toISOString(),
     service: "Nursing Archive API",
+    storage: process.env.R2_BUCKET_NAME ? "Cloudflare R2" : "Local Disk",
   });
 });
 
@@ -96,9 +113,18 @@ app.use((err, req, res, next) => {
   });
 });
 
-app.listen(PORT, () => {
-  console.log(`=============================================`);
-  console.log(`🏥 Nursing Archive API Server running on port ${PORT}`);
-  console.log(`🌐 Local endpoint: http://localhost:${PORT}/api`);
-  console.log(`=============================================`);
-});
+// Run local server when not in Vercel serverless environment
+if (process.env.NODE_ENV !== "test" && !process.env.VERCEL) {
+  connectDB().then(() => {
+    initSystemConfig();
+    app.listen(PORT, () => {
+      console.log(`=============================================`);
+      console.log(`🏥 Nursing Archive API Server running on port ${PORT}`);
+      console.log(`🌐 Local endpoint: http://localhost:${PORT}/api`);
+      console.log(`📦 Storage Engine: ${process.env.R2_BUCKET_NAME ? 'Cloudflare R2' : 'Local Disk (/server/uploads)'}`);
+      console.log(`=============================================`);
+    });
+  });
+}
+
+export default app;

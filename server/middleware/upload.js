@@ -8,21 +8,12 @@ const __dirname = path.dirname(__filename);
 
 const uploadDir = path.join(__dirname, "../uploads");
 
+// Ensure local uploads directory exists for local disk fallback
 if (!fs.existsSync(uploadDir)) {
-  fs.mkdirSync(uploadDir, { recursive: true });
+  try {
+    fs.mkdirSync(uploadDir, { recursive: true });
+  } catch (_) {}
 }
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    const uniqueSuffix =
-      Date.now() + "-" + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname).toLowerCase() || ".pdf";
-    cb(null, `pdf-${uniqueSuffix}${ext}`);
-  },
-});
 
 const fileFilter = (req, file, cb) => {
   const allowedMime = file.mimetype === "application/pdf";
@@ -35,8 +26,9 @@ const fileFilter = (req, file, cb) => {
   }
 };
 
+// Memory storage keeps file buffer in memory for instant Cloudflare R2 upload
 export const upload = multer({
-  storage: storage,
+  storage: multer.memoryStorage(),
   limits: {
     fileSize: 50 * 1024 * 1024, // 50MB limit
   },

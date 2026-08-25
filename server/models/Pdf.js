@@ -24,6 +24,15 @@ const pdfSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    r2Key: {
+      type: String,
+      default: null,
+    },
+    storageType: {
+      type: String,
+      enum: ["r2", "local"],
+      default: "local",
+    },
     originalName: {
       type: String,
       required: true,

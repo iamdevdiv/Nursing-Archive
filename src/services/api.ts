@@ -1,8 +1,11 @@
 import axios from "axios";
 
-// Base API URL: dynamically uses environment variable or defaults to local server
+// Base API URL: uses VITE_API_URL or defaults to same-origin /api in production, or localhost:5000 in dev
 const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+  import.meta.env.VITE_API_URL ||
+  (typeof window !== "undefined" && window.location.hostname === "localhost"
+    ? "http://localhost:5000/api"
+    : "/api");
 
 export const api = axios.create({
   baseURL: API_BASE_URL,

@@ -1,18 +1,41 @@
 import mongoose from "mongoose";
 
+// Serverless-safe cached database connection
+let cached = global.mongoose;
+
+if (!cached) {
+  cached = global.mongoose = { conn: null, promise: null };
+}
+
 export const connectDB = async () => {
-  try {
-    const mongoURI =
-      process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/nursing_archive";
+  const mongoURI =
+    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/nursing_archive";
+
+  if (cached.conn) {
+    return cached.conn;
+  }
+
+  if (!cached.promise) {
+    const opts = {
+      bufferCommands: false,
+    };
 
     console.log(`[Database] Connecting to MongoDB...`);
-    const conn = await mongoose.connect(mongoURI);
-
-    console.log(
-      `[Database] MongoDB Connected successfully: ${conn.connection.host}/${conn.connection.name}`
-    );
-  } catch (error) {
-    console.error(`[Database Error] Connection failed:`, error.message);
-    // Don't crash immediately in dev to allow debugging, but log clearly
+    cached.promise = mongoose.connect(mongoURI, opts).then((mongooseInstance) => {
+      console.log(
+        `[Database] MongoDB Connected successfully: ${mongooseInstance.connection.host}/${mongooseInstance.connection.name}`
+      );
+      return mongooseInstance;
+    });
   }
+
+  try {
+    cached.conn = await cached.promise;
+  } catch (e) {
+    cached.promise = null;
+    console.error(`[Database Error] Connection failed:`, e.message);
+    throw e;
+  }
+
+  return cached.conn;
 };

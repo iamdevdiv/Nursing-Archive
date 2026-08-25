@@ -5,6 +5,14 @@ import { Pdf } from "../models/Pdf.js";
 import { upload, uploadDir } from "../middleware/upload.js";
 import { requireAdmin, requireStudentOrAdmin } from "../middleware/auth.js";
 import { toTitleCase } from "../utils/titleCase.js";
+import {
+  isR2Configured,
+  uploadToR2,
+  getR2PresignedViewUrl,
+  getR2PresignedDownloadUrl,
+  getR2ObjectStream,
+  deleteFromR2,
+} from "../services/r2Storage.js";
 
 const router = express.Router();
 
@@ -103,6 +111,29 @@ router.get("/:id/view", async (req, res) => {
       return res.status(404).send("PDF document not found");
     }
 
+    // Cloudflare R2 Storage (Direct high-speed presigned stream/redirect)
+    if (pdf.storageType === "r2" || pdf.r2Key) {
+      const key = pdf.r2Key || pdf.filename;
+      try {
+        const presignedUrl = await getR2PresignedViewUrl(key, pdf.displayName);
+        if (presignedUrl) {
+          return res.redirect(presignedUrl);
+        }
+        // Fallback: stream from R2 directly
+        const r2Stream = await getR2ObjectStream(key);
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `inline; filename="${encodeURIComponent(pdf.displayName)}.pdf"`
+        );
+        return r2Stream.pipe(res);
+      } catch (r2Err) {
+        console.error("R2 view error:", r2Err);
+        return res.status(500).send("Failed to stream document from Cloudflare R2");
+      }
+    }
+
+    // Local Disk Fallback
     const filePath = path.join(uploadDir, pdf.filename);
     if (!fs.existsSync(filePath)) {
       return res.status(404).send("PDF file missing from storage");
@@ -134,6 +165,32 @@ router.get("/:id/download", async (req, res) => {
       return res.status(404).send("PDF document not found");
     }
 
+    // Cloudflare R2 Storage (Direct download presigned redirect)
+    if (pdf.storageType === "r2" || pdf.r2Key) {
+      const key = pdf.r2Key || pdf.filename;
+      try {
+        const presignedDownloadUrl = await getR2PresignedDownloadUrl(key, pdf.displayName);
+        if (presignedDownloadUrl) {
+          return res.redirect(presignedDownloadUrl);
+        }
+        // Fallback: stream with attachment headers
+        const r2Stream = await getR2ObjectStream(key);
+        const safeFilename = pdf.displayName.endsWith(".pdf")
+          ? pdf.displayName
+          : `${pdf.displayName}.pdf`;
+        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader(
+          "Content-Disposition",
+          `attachment; filename="${encodeURIComponent(safeFilename)}"`
+        );
+        return r2Stream.pipe(res);
+      } catch (r2Err) {
+        console.error("R2 download error:", r2Err);
+        return res.status(500).send("Failed to download document from Cloudflare R2");
+      }
+    }
+
+    // Local Disk Fallback
     const filePath = path.join(uploadDir, pdf.filename);
     if (!fs.existsSync(filePath)) {
       return res.status(404).send("PDF file missing from storage");
@@ -172,10 +229,6 @@ router.post(
       const { semester, subject, displayName } = req.body;
 
       if (!semester || !subject || !displayName) {
-        // Remove uploaded file if validation fails
-        if (req.file && fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-        }
         return res.status(400).json({
           success: false,
           message: "Semester (1-8), Subject Name, and Display Name are required",
@@ -184,9 +237,6 @@ router.post(
 
       const parsedSemester = Number(semester);
       if (isNaN(parsedSemester) || parsedSemester < 1 || parsedSemester > 8) {
-        if (req.file && fs.existsSync(req.file.path)) {
-          fs.unlinkSync(req.file.path);
-        }
         return res.status(400).json({
           success: false,
           message: "Semester must be a number between 1 and 8",
@@ -197,11 +247,37 @@ router.post(
       const titlecasedSubject = toTitleCase(subject);
       const titlecasedDisplayName = toTitleCase(displayName);
 
+      let filename = "";
+      let r2Key = null;
+      let storageType = "local";
+
+      // Check if Cloudflare R2 is configured
+      if (isR2Configured()) {
+        const r2Result = await uploadToR2(
+          req.file.buffer,
+          req.file.originalname,
+          req.file.mimetype || "application/pdf"
+        );
+        r2Key = r2Result.key;
+        filename = r2Result.key;
+        storageType = "r2";
+      } else {
+        // Local Disk Fallback
+        const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+        const ext = path.extname(req.file.originalname).toLowerCase() || ".pdf";
+        filename = `pdf-${uniqueSuffix}${ext}`;
+        const filePath = path.join(uploadDir, filename);
+        fs.writeFileSync(filePath, req.file.buffer);
+        storageType = "local";
+      }
+
       const newPdf = await Pdf.create({
         displayName: titlecasedDisplayName,
         subject: titlecasedSubject,
         semester: parsedSemester,
-        filename: req.file.filename,
+        filename,
+        r2Key,
+        storageType,
         originalName: req.file.originalname,
         fileSize: req.file.size,
         mimeType: req.file.mimetype || "application/pdf",
@@ -214,11 +290,6 @@ router.post(
       });
     } catch (error) {
       console.error("PDF upload error:", error);
-      if (req.file && fs.existsSync(req.file.path)) {
-        try {
-          fs.unlinkSync(req.file.path);
-        } catch (_) {}
-      }
       return res.status(500).json({
         success: false,
         message: "Failed to upload PDF",
@@ -288,13 +359,19 @@ router.delete("/:id", requireAdmin, async (req, res) => {
       });
     }
 
-    // Remove file from disk
-    const filePath = path.join(uploadDir, pdf.filename);
-    if (fs.existsSync(filePath)) {
-      try {
-        fs.unlinkSync(filePath);
-      } catch (fileErr) {
-        console.warn("Could not delete file from disk:", fileErr.message);
+    // Delete from Cloudflare R2
+    if (pdf.storageType === "r2" || pdf.r2Key) {
+      const key = pdf.r2Key || pdf.filename;
+      await deleteFromR2(key);
+    } else {
+      // Remove file from disk
+      const filePath = path.join(uploadDir, pdf.filename);
+      if (fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch (fileErr) {
+          console.warn("Could not delete file from disk:", fileErr.message);
+        }
       }
     }
 
