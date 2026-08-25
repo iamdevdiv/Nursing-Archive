@@ -25,7 +25,6 @@ import api, {
   isDocxDocument,
 } from "../../services/api";
 import axios from "axios";
-import { toTitleCase } from "../../utils/titleCase";
 import { formatFileSize, formatUploadDate } from "../../utils/dateFormatter";
 
 const SEMESTERS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -102,7 +101,7 @@ export const PdfManagementSection: React.FC = () => {
           const cleanName = file.name
             .replace(/\.(pdf|docx|doc)$/i, "")
             .replace(/[-_]/g, " ");
-          setUploadDisplayName(toTitleCase(cleanName));
+          setUploadDisplayName(cleanName.trim());
         }
       } else {
         setUploadError("Only PDF (.pdf) and Word documents (.docx, .doc) are supported!");
@@ -152,8 +151,8 @@ export const PdfManagementSection: React.FC = () => {
         // Step 3a: Register metadata in MongoDB
         const saveRes = await api.post("/pdfs/save-metadata", {
           semester: uploadSemester,
-          subject: toTitleCase(uploadSubject),
-          displayName: toTitleCase(uploadDisplayName),
+          subject: uploadSubject.trim(),
+          displayName: uploadDisplayName.trim(),
           r2Key: urlRes.data.key,
           fileSize: selectedFile.size,
           originalName: selectedFile.name,
@@ -175,8 +174,8 @@ export const PdfManagementSection: React.FC = () => {
         const formData = new FormData();
         formData.append("file", selectedFile);
         formData.append("semester", uploadSemester.toString());
-        formData.append("subject", toTitleCase(uploadSubject));
-        formData.append("displayName", toTitleCase(uploadDisplayName));
+        formData.append("subject", uploadSubject.trim());
+        formData.append("displayName", uploadDisplayName.trim());
 
         const res = await api.post("/pdfs/upload", formData, {
           headers: { "Content-Type": "multipart/form-data" },
@@ -221,8 +220,8 @@ export const PdfManagementSection: React.FC = () => {
     try {
       const res = await api.put(`/pdfs/${editingPdf._id}`, {
         semester: editSemester,
-        subject: toTitleCase(editSubject),
-        displayName: toTitleCase(editDisplayName),
+        subject: editSubject.trim(),
+        displayName: editDisplayName.trim(),
       });
 
       if (res.data.success) {
@@ -341,16 +340,10 @@ export const PdfManagementSection: React.FC = () => {
                   placeholder="e.g. Anatomy and Physiology"
                   value={uploadSubject}
                   onChange={(e) => setUploadSubject(e.target.value)}
-                  onBlur={() => setUploadSubject(toTitleCase(uploadSubject))}
                   required
-                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
               </div>
-              {uploadSubject && (
-                <span className="mt-1 block text-[11px] font-semibold text-teal-600 dark:text-teal-400">
-                  Preview: {toTitleCase(uploadSubject)}
-                </span>
-              )}
             </div>
 
             {/* Document Display Name Input */}
@@ -368,18 +361,10 @@ export const PdfManagementSection: React.FC = () => {
                   placeholder="e.g. Clinical Notes Module 1"
                   value={uploadDisplayName}
                   onChange={(e) => setUploadDisplayName(e.target.value)}
-                  onBlur={() =>
-                    setUploadDisplayName(toTitleCase(uploadDisplayName))
-                  }
                   required
-                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
               </div>
-              {uploadDisplayName && (
-                <span className="mt-1 block text-[11px] font-semibold text-teal-600 dark:text-teal-400">
-                  Preview: {toTitleCase(uploadDisplayName)}
-                </span>
-              )}
             </div>
           </div>
 
@@ -674,7 +659,6 @@ export const PdfManagementSection: React.FC = () => {
                   type="text"
                   value={editSubject}
                   onChange={(e) => setEditSubject(e.target.value)}
-                  onBlur={() => setEditSubject(toTitleCase(editSubject))}
                   required
                   className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 py-2 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
@@ -689,7 +673,6 @@ export const PdfManagementSection: React.FC = () => {
                   type="text"
                   value={editDisplayName}
                   onChange={(e) => setEditDisplayName(e.target.value)}
-                  onBlur={() => setEditDisplayName(toTitleCase(editDisplayName))}
                   required
                   className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 py-2 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />

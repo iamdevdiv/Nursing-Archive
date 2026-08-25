@@ -4,7 +4,6 @@ import fs from "fs";
 import { Pdf } from "../models/Pdf.js";
 import { upload, uploadDir } from "../middleware/upload.js";
 import { requireAdmin, requireStudentOrAdmin } from "../middleware/auth.js";
-import { toTitleCase } from "../utils/titleCase.js";
 import {
   isR2Configured,
   uploadToR2,
@@ -246,7 +245,7 @@ router.post("/upload-url", requireAdmin, async (req, res) => {
   }
 });
 
-// 5b. Save PDF metadata after direct browser-to-R2 upload
+// 5b. Save PDF metadata after direct browser-to-R2 upload (exact case preserved with trimming)
 router.post("/save-metadata", requireAdmin, async (req, res) => {
   try {
     const { semester, subject, displayName, r2Key, fileSize, originalName, mimeType } = req.body;
@@ -267,8 +266,8 @@ router.post("/save-metadata", requireAdmin, async (req, res) => {
     }
 
     const newPdf = await Pdf.create({
-      displayName: toTitleCase(displayName),
-      subject: toTitleCase(subject),
+      displayName: displayName.trim(),
+      subject: subject.trim(),
       semester: parsedSemester,
       filename: r2Key,
       r2Key,
@@ -280,20 +279,20 @@ router.post("/save-metadata", requireAdmin, async (req, res) => {
 
     return res.status(201).json({
       success: true,
-      message: "PDF uploaded and registered successfully",
+      message: "Document uploaded and registered successfully",
       pdf: newPdf,
     });
   } catch (err) {
     console.error("Save metadata error:", err);
     return res.status(500).json({
       success: false,
-      message: "Failed to save PDF metadata",
+      message: "Failed to save document metadata",
       error: err.message,
     });
   }
 });
 
-// 5c. Upload new PDF via server (Fallback for local dev or small files)
+// 5c. Upload new document via server (Fallback for local dev or small files)
 router.post(
   "/upload",
   requireAdmin,
@@ -303,7 +302,7 @@ router.post(
       if (!req.file) {
         return res.status(400).json({
           success: false,
-          message: "Please select a valid PDF file to upload",
+          message: "Please select a valid document to upload",
         });
       }
 
@@ -323,10 +322,6 @@ router.post(
           message: "Semester must be a number between 1 and 8",
         });
       }
-
-      // Titlecase subject and display name
-      const titlecasedSubject = toTitleCase(subject);
-      const titlecasedDisplayName = toTitleCase(displayName);
 
       let filename = "";
       let r2Key = null;
@@ -353,8 +348,8 @@ router.post(
       }
 
       const newPdf = await Pdf.create({
-        displayName: titlecasedDisplayName,
-        subject: titlecasedSubject,
+        displayName: displayName.trim(),
+        subject: subject.trim(),
         semester: parsedSemester,
         filename,
         r2Key,
@@ -366,21 +361,21 @@ router.post(
 
       return res.status(201).json({
         success: true,
-        message: "PDF uploaded successfully",
+        message: "Document uploaded successfully",
         pdf: newPdf,
       });
     } catch (error) {
-      console.error("PDF upload error:", error);
+      console.error("Document upload error:", error);
       return res.status(500).json({
         success: false,
-        message: "Failed to upload PDF",
+        message: "Failed to upload document",
         error: error.message,
       });
     }
   }
 );
 
-// 6. Update PDF metadata (Admin only)
+// 6. Update PDF metadata (Admin only) - preserves exact user casing with trimming
 router.put("/:id", requireAdmin, async (req, res) => {
   try {
     const { semester, subject, displayName } = req.body;
@@ -389,7 +384,7 @@ router.put("/:id", requireAdmin, async (req, res) => {
     if (!pdf) {
       return res.status(404).json({
         success: false,
-        message: "PDF not found",
+        message: "Document not found",
       });
     }
 
@@ -405,25 +400,25 @@ router.put("/:id", requireAdmin, async (req, res) => {
     }
 
     if (subject && subject.trim()) {
-      pdf.subject = toTitleCase(subject);
+      pdf.subject = subject.trim();
     }
 
     if (displayName && displayName.trim()) {
-      pdf.displayName = toTitleCase(displayName);
+      pdf.displayName = displayName.trim();
     }
 
     await pdf.save();
 
     return res.json({
       success: true,
-      message: "PDF updated successfully",
+      message: "Document updated successfully",
       pdf,
     });
   } catch (error) {
-    console.error("Error updating PDF:", error);
+    console.error("Error updating document:", error);
     return res.status(500).json({
       success: false,
-      message: "Failed to update PDF",
+      message: "Failed to update document",
       error: error.message,
     });
   }
@@ -436,7 +431,7 @@ router.delete("/:id", requireAdmin, async (req, res) => {
     if (!pdf) {
       return res.status(404).json({
         success: false,
-        message: "PDF record not found",
+        message: "Document record not found",
       });
     }
 
@@ -460,13 +455,13 @@ router.delete("/:id", requireAdmin, async (req, res) => {
 
     return res.json({
       success: true,
-      message: "PDF removed from archive successfully",
+      message: "Document removed from archive successfully",
     });
   } catch (error) {
-    console.error("Error deleting PDF:", error);
+    console.error("Error deleting document:", error);
     return res.status(500).json({
       success: false,
-      message: "Failed to delete PDF",
+      message: "Failed to delete document",
       error: error.message,
     });
   }
