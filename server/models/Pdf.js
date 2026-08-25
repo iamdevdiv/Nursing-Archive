@@ -45,6 +45,41 @@ const pdfSchema = new mongoose.Schema(
       type: String,
       default: "application/pdf",
     },
+    // Multi-format support & Auto-conversion fields
+    originalFormat: {
+      type: String,
+      enum: ["pdf", "docx", "doc"],
+      default: "pdf",
+    },
+    hasPdf: {
+      type: Boolean,
+      default: true,
+    },
+    hasDocx: {
+      type: Boolean,
+      default: false,
+    },
+    pdfKey: {
+      type: String,
+      default: null,
+    },
+    docxKey: {
+      type: String,
+      default: null,
+    },
+    pdfFileSize: {
+      type: Number,
+      default: 0,
+    },
+    docxFileSize: {
+      type: Number,
+      default: 0,
+    },
+    activeFormat: {
+      type: String,
+      enum: ["pdf", "docx"],
+      default: "pdf",
+    },
   },
   {
     timestamps: true,

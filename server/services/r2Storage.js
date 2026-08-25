@@ -129,6 +129,44 @@ export const getR2ObjectStream = async (key) => {
 };
 
 /**
+ * Download object buffer directly from Cloudflare R2
+ */
+export const getR2ObjectBuffer = async (key) => {
+  const stream = await getR2ObjectStream(key);
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+};
+
+/**
+ * Upload a buffer to Cloudflare R2 with a specified key
+ */
+export const uploadBufferWithKeyToR2 = async (fileBuffer, key, mimeType = "application/pdf") => {
+  const client = getR2Client();
+  if (!client) {
+    throw new Error("Cloudflare R2 is not configured");
+  }
+
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
+  const command = new PutObjectCommand({
+    Bucket: bucketName,
+    Key: key,
+    Body: fileBuffer,
+    ContentType: mimeType,
+  });
+
+  await client.send(command);
+
+  return {
+    key,
+    bucket: bucketName,
+    size: fileBuffer.length,
+  };
+};
+
+/**
  * Generate a high-speed presigned URL for inline viewing (PDFs only)
  */
 export const getR2PresignedViewUrl = async (key, displayName, originalName = "") => {

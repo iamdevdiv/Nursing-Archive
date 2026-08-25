@@ -15,12 +15,14 @@ import {
   AlertCircle,
   BookOpen,
   X,
+  Sparkles,
 } from "lucide-react";
 
 import api, {
   PdfItem,
   getPdfViewUrl,
   getPdfDownloadUrl,
+  getAdminFormatDownloadUrl,
   isPdfDocument,
   isDocxDocument,
 } from "../../services/api";
@@ -35,6 +37,7 @@ export const PdfManagementSection: React.FC = () => {
   const [uploadSubject, setUploadSubject] = useState<string>("");
   const [uploadDisplayName, setUploadDisplayName] = useState<string>("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [autoConvertToPdf, setAutoConvertToPdf] = useState<boolean>(true);
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -51,6 +54,7 @@ export const PdfManagementSection: React.FC = () => {
   const [editSemester, setEditSemester] = useState<number>(1);
   const [editSubject, setEditSubject] = useState<string>("");
   const [editDisplayName, setEditDisplayName] = useState<string>("");
+  const [editActiveFormat, setEditActiveFormat] = useState<"pdf" | "docx">("pdf");
   const [editSaving, setEditSaving] = useState<boolean>(false);
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -80,6 +84,13 @@ export const PdfManagementSection: React.FC = () => {
   useEffect(() => {
     fetchPdfs();
   }, [filterSemester]);
+
+  // Is selected file a DOCX / DOC
+  const isSelectedFileDocx = selectedFile
+    ? selectedFile.name.toLowerCase().endsWith(".docx") ||
+      selectedFile.name.toLowerCase().endsWith(".doc") ||
+      selectedFile.type.includes("word")
+    : false;
 
   // Handle File Selection (PDF and DOCX supported)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -117,7 +128,7 @@ export const PdfManagementSection: React.FC = () => {
     setUploadSuccess(null);
 
     if (!selectedFile) {
-      setUploadError("Please select a PDF file to upload");
+      setUploadError("Please select a document file to upload");
       return;
     }
 
@@ -144,11 +155,11 @@ export const PdfManagementSection: React.FC = () => {
         // Step 2a: Direct Browser-to-Cloudflare-R2 Upload (Bypasses Vercel 4.5MB limit entirely)
         await axios.put(urlRes.data.uploadUrl, selectedFile, {
           headers: {
-            "Content-Type": selectedFile.type || "application/pdf",
+            "Content-Type": selectedFile.type || "application/octet-stream",
           },
         });
 
-        // Step 3a: Register metadata in MongoDB
+        // Step 3a: Register metadata in MongoDB (Triggering Adobe auto-conversion if DOCX)
         const saveRes = await api.post("/pdfs/save-metadata", {
           semester: uploadSemester,
           subject: uploadSubject.trim(),
@@ -156,7 +167,8 @@ export const PdfManagementSection: React.FC = () => {
           r2Key: urlRes.data.key,
           fileSize: selectedFile.size,
           originalName: selectedFile.name,
-          mimeType: selectedFile.type || "application/pdf",
+          mimeType: selectedFile.type || "application/octet-stream",
+          autoConvert: autoConvertToPdf,
         });
 
         if (saveRes.data.success) {
@@ -176,6 +188,7 @@ export const PdfManagementSection: React.FC = () => {
         formData.append("semester", uploadSemester.toString());
         formData.append("subject", uploadSubject.trim());
         formData.append("displayName", uploadDisplayName.trim());
+        formData.append("autoConvert", autoConvertToPdf.toString());
 
         const res = await api.post("/pdfs/upload", formData, {
           headers: { "Content-Type": "multipart/form-data" },
@@ -195,7 +208,7 @@ export const PdfManagementSection: React.FC = () => {
     } catch (err: any) {
       console.error("Upload error:", err);
       setUploadError(
-        err.response?.data?.message || err.message || "Failed to upload PDF. Please try again."
+        err.response?.data?.message || err.message || "Failed to upload document. Please try again."
       );
     } finally {
       setUploading(false);
@@ -208,6 +221,7 @@ export const PdfManagementSection: React.FC = () => {
     setEditSemester(pdf.semester);
     setEditSubject(pdf.subject);
     setEditDisplayName(pdf.displayName);
+    setEditActiveFormat(pdf.activeFormat || (pdf.hasPdf ? "pdf" : "docx"));
     setEditError(null);
   };
 
@@ -222,6 +236,7 @@ export const PdfManagementSection: React.FC = () => {
         semester: editSemester,
         subject: editSubject.trim(),
         displayName: editDisplayName.trim(),
+        activeFormat: editActiveFormat,
       });
 
       if (res.data.success) {
@@ -229,7 +244,7 @@ export const PdfManagementSection: React.FC = () => {
         fetchPdfs();
       }
     } catch (err: any) {
-      setEditError(err.response?.data?.message || "Failed to update PDF");
+      setEditError(err.response?.data?.message || "Failed to update document");
     } finally {
       setEditSaving(false);
     }
@@ -246,17 +261,17 @@ export const PdfManagementSection: React.FC = () => {
         setDeletingPdf(null);
         fetchPdfs();
       }
-    } catch (err: any) {
-      console.error("Delete failed:", err);
+    } catch (err) {
+      console.error("Failed to delete PDF:", err);
     } finally {
       setDeleteProcessing(false);
     }
   };
 
-  // Filtered PDFs based on search
+  // Filtered PDFs based on search query
   const filteredPdfs = pdfsList.filter((pdf) => {
-    if (!searchQuery.trim()) return true;
-    const q = searchQuery.toLowerCase().trim();
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
     return (
       pdf.displayName.toLowerCase().includes(q) ||
       pdf.subject.toLowerCase().includes(q)
@@ -264,58 +279,57 @@ export const PdfManagementSection: React.FC = () => {
   });
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Upload PDF Card */}
+    <div className="space-y-6">
+      {/* ========================================================================= */}
+      {/* UPLOAD FORM CARD (With direct R2 upload & Adobe auto-convert toggle)       */}
+      {/* ========================================================================= */}
       <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-900/90 sm:p-6">
-        <div className="flex items-center gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800/80">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:bg-teal-500/20 dark:text-teal-400">
-            <Upload className="h-5 w-5" />
-          </div>
-          <div>
-            <h3 className="font-heading text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-              Upload Curriculum Document
-            </h3>
-            <p className="text-xs text-slate-400 dark:text-slate-500">
-              PDF and Word (.docx) files supported. Titles are automatically formatted into clean Title Case.
-            </p>
+        <div className="border-b border-slate-100 pb-3 dark:border-slate-800/80">
+          <div className="flex items-center gap-2">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:bg-teal-500/20 dark:text-teal-400">
+              <Upload className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+                Upload Curriculum Documents
+              </h3>
+              <p className="text-xs text-slate-400 dark:text-slate-500">
+                Supports PDF (.pdf) and Word (.docx, .doc) files with automatic Adobe PDF conversion.
+              </p>
+            </div>
           </div>
         </div>
 
         {uploadSuccess && (
-          <Alert
-            color="success"
-            icon={CheckCircle}
-            onDismiss={() => setUploadSuccess(null)}
-            className="mt-3 rounded-xl text-xs"
-          >
-            {uploadSuccess}
+          <Alert color="success" className="mt-4 rounded-xl text-xs" onDismiss={() => setUploadSuccess(null)}>
+            <div className="flex items-center gap-1.5">
+              <CheckCircle className="h-4 w-4 flex-shrink-0" />
+              <span>{uploadSuccess}</span>
+            </div>
           </Alert>
         )}
 
         {uploadError && (
-          <Alert
-            color="failure"
-            icon={AlertCircle}
-            onDismiss={() => setUploadError(null)}
-            className="mt-3 rounded-xl text-xs"
-          >
-            {uploadError}
+          <Alert color="failure" className="mt-4 rounded-xl text-xs" onDismiss={() => setUploadError(null)}>
+            <div className="flex items-center gap-1.5">
+              <AlertCircle className="h-4 w-4 flex-shrink-0" />
+              <span>{uploadError}</span>
+            </div>
           </Alert>
         )}
 
         <form onSubmit={handleUploadSubmit} className="mt-4 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-            {/* Semester Selector */}
+            {/* Semester Select Dropdown */}
             <div>
-              <label htmlFor="uploadSem" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Semester
+              <label htmlFor="uploadSemester" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Target Semester
               </label>
               <select
-                id="uploadSem"
+                id="uploadSemester"
                 value={uploadSemester}
                 onChange={(e) => setUploadSemester(Number(e.target.value))}
-                required
-                className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 py-2 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
               >
                 {SEMESTERS.map((sem) => (
                   <option key={sem} value={sem}>
@@ -341,7 +355,7 @@ export const PdfManagementSection: React.FC = () => {
                   value={uploadSubject}
                   onChange={(e) => setUploadSubject(e.target.value)}
                   required
-                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
               </div>
             </div>
@@ -362,7 +376,7 @@ export const PdfManagementSection: React.FC = () => {
                   value={uploadDisplayName}
                   onChange={(e) => setUploadDisplayName(e.target.value)}
                   required
-                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
+                  className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
               </div>
             </div>
@@ -373,136 +387,185 @@ export const PdfManagementSection: React.FC = () => {
             <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Select Document (.pdf, .docx, .doc)
             </label>
-
             <div
               onClick={() => fileInputRef.current?.click()}
-              className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 active:scale-[0.99] ${
+              className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${
                 selectedFile
-                  ? "border-teal-500 bg-teal-500/10 dark:border-teal-400 dark:bg-teal-950/20"
-                  : "border-slate-300/80 bg-slate-50/60 hover:border-teal-500/60 hover:bg-teal-50/40 dark:border-slate-700/80 dark:bg-slate-800/40 dark:hover:border-teal-500/60 dark:hover:bg-slate-800/80"
+                  ? "border-teal-500 bg-teal-50/30 dark:border-teal-500 dark:bg-teal-950/20"
+                  : "border-slate-300/80 bg-slate-50/50 hover:border-teal-500/60 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/50 dark:hover:border-teal-500/60 dark:hover:bg-slate-800"
               }`}
             >
               <input
                 ref={fileInputRef}
-                id="pdfFileInput"
                 type="file"
                 accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
                 onChange={handleFileChange}
                 className="hidden"
               />
 
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-600 transition-transform duration-200 group-hover:scale-110 dark:bg-teal-500/25 dark:text-teal-300">
-                <FileText className="h-6 w-6" />
-              </div>
-
               {selectedFile ? (
-                <div className="mt-2.5 text-center">
-                  <p className="font-heading text-xs font-bold text-teal-700 dark:text-teal-300">
-                    {selectedFile.name}
-                  </p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                    {formatFileSize(selectedFile.size)} &bull; Ready for upload
-                  </p>
-                  <span className="mt-1.5 inline-block rounded-full bg-teal-500/15 px-2.5 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-500/25 dark:text-teal-300">
-                    Click to change file
-                  </span>
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-teal-500 text-white shadow-md shadow-teal-500/20">
+                    <FileText className="h-5 w-5" />
+                  </div>
+                  <div className="text-left">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                      {formatFileSize(selectedFile.size)} • Click to choose different file
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedFile(null);
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                    className="ml-2 rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-600 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </div>
               ) : (
-                <div className="mt-2 text-center">
-                  <p className="font-heading text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Click to choose file or drag and drop here
+                <>
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-600 transition-transform group-hover:scale-110 dark:bg-teal-500/20 dark:text-teal-400">
+                    <Upload className="h-5 w-5" />
+                  </div>
+                  <p className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Click to browse or drop PDF / Word (.docx) file here
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                    PDF or Word (.docx) documents up to 50MB
+                    Supports documents up to 50 MB
                   </p>
-                </div>
+                </>
               )}
             </div>
           </div>
+
+          {/* Auto-Convert Slider for DOCX/Word files (Enabled by default) */}
+          {isSelectedFileDocx && (
+            <div className="rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50/60 to-emerald-50/40 p-3.5 dark:border-teal-900/50 dark:from-teal-950/30 dark:to-emerald-950/20 animate-fadeIn">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
+                      Auto-Convert DOCX to PDF (Adobe API)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Converts Word file to PDF for students to view inline. Both original DOCX and PDF are archived in R2.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Switch Toggle */}
+                <label className="relative inline-flex cursor-pointer items-center">
+                  <input
+                    type="checkbox"
+                    checked={autoConvertToPdf}
+                    onChange={(e) => setAutoConvertToPdf(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-teal-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:bg-slate-700"></div>
+                </label>
+              </div>
+            </div>
+          )}
 
           {/* Submit Button */}
           <div className="flex justify-end pt-1">
             <button
               type="submit"
               disabled={uploading || !selectedFile}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-5 text-sm font-bold text-white shadow-md shadow-teal-500/25 transition-all duration-200 hover:from-teal-600 hover:to-emerald-600 active:scale-95 disabled:opacity-50"
+              className="flex h-10 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-6 font-heading text-xs font-bold text-white shadow-md shadow-teal-500/20 transition-all hover:from-teal-600 hover:to-emerald-600 hover:shadow-lg hover:shadow-teal-500/30 active:scale-95 disabled:opacity-50"
             >
               {uploading ? (
-                <div className="flex items-center gap-2">
+                <>
                   <Spinner size="sm" />
-                  <span>Uploading...</span>
-                </div>
+                  <span>
+                    {isSelectedFileDocx && autoConvertToPdf
+                      ? "Uploading & Converting to PDF..."
+                      : "Uploading Document..."}
+                  </span>
+                </>
               ) : (
-                <div className="flex items-center gap-1.5">
+                <>
                   <Upload className="h-4 w-4" />
-                  <span>Upload Document</span>
-                </div>
+                  <span>Upload &amp; Save Document</span>
+                </>
               )}
             </button>
           </div>
         </form>
       </div>
 
-      {/* PDF Management Table Card */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-900/90 sm:p-5">
-        <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-3.5 dark:border-slate-800/80 sm:flex-row sm:items-center">
+      {/* ========================================================================= */}
+      {/* MANAGE DOCUMENTS TABLE CARD                                              */}
+      {/* ========================================================================= */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-sm dark:border-slate-800/80 dark:bg-slate-900/90 sm:p-6">
+        <div className="flex flex-col gap-3 border-b border-slate-100 pb-4 dark:border-slate-800/80 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="font-heading text-base font-extrabold text-slate-900 dark:text-white">
-              Archive Documents Repository
+            <h3 className="font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+              Archived Documents ({filteredPdfs.length})
             </h3>
             <p className="text-xs text-slate-400 dark:text-slate-500">
-              Manage existing PDF notes, edit metadata, and delete documents.
+              Manage uploaded lecture notes, toggle student display formats, or download copies.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Filter by Semester */}
-            <div className="w-32 sm:w-36">
-              <select
-                value={filterSemester}
-                onChange={(e) => setFilterSemester(e.target.value)}
-                className="h-9 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-2.5 py-1 text-xs font-medium text-slate-900 transition-all focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white"
-              >
-                <option value="all">All Semesters</option>
-                {SEMESTERS.map((sem) => (
-                  <option key={sem} value={sem}>
-                    Semester {sem}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              value={filterSemester}
+              onChange={(e) => setFilterSemester(e.target.value)}
+              className="h-9 rounded-xl border border-slate-300/80 bg-slate-50/80 px-2.5 text-xs font-semibold text-slate-700 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-slate-300 dark:focus:border-teal-500 dark:focus:bg-slate-900"
+            >
+              <option value="all">All Semesters</option>
+              {SEMESTERS.map((sem) => (
+                <option key={sem} value={sem}>
+                  Semester {sem}
+                </option>
+              ))}
+            </select>
 
-            {/* Search filter */}
-            <div className="relative w-44 sm:w-52">
+            {/* Search Input */}
+            <div className="relative">
               <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-2.5">
                 <Search className="h-3.5 w-3.5 text-slate-400" />
               </div>
               <input
                 type="text"
-                placeholder="Filter title/subject..."
+                placeholder="Search notes..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="h-9 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-8 pr-2.5 text-xs font-medium text-slate-900 transition-all placeholder:text-slate-400 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white"
+                className="h-9 w-40 rounded-xl border border-slate-300/80 bg-slate-50/80 pl-8 pr-3 text-xs font-medium text-slate-900 transition-all focus:w-52 focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900 sm:w-48"
               />
             </div>
           </div>
         </div>
 
         {loadingPdfs ? (
-          <div className="flex min-h-[180px] flex-col items-center justify-center gap-2">
-            <Spinner size="lg" color="info" />
+          <div className="flex min-h-[200px] flex-col items-center justify-center gap-2">
+            <Spinner size="md" color="info" />
             <p className="text-xs text-slate-500">Loading documents...</p>
           </div>
         ) : filteredPdfs.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500">
-            No PDFs found matching your filters.
+          <div className="py-12 text-center text-xs text-slate-500">
+            {searchQuery
+              ? `No notes matching "${searchQuery}" found.`
+              : "No documents uploaded for this semester yet."}
           </div>
         ) : (
-          <div className="mt-3 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
               <thead className="border-b border-slate-100 bg-slate-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800/80 dark:bg-slate-800/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-3 py-2.5">Display Name</th>
+                  <th className="px-3 py-2.5">Document Title</th>
+                  <th className="px-3 py-2.5">Formats &amp; Student View</th>
                   <th className="px-3 py-2.5">Subject</th>
                   <th className="px-3 py-2.5">Semester</th>
                   <th className="px-3 py-2.5">Size</th>
@@ -517,19 +580,54 @@ export const PdfManagementSection: React.FC = () => {
                     className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
                   >
                     <td className="px-3 py-2.5 font-semibold text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-1.5">
-                        <span>{pdf.displayName}</span>
-                        {isDocxDocument(pdf) ? (
-                          <span className="inline-flex items-center rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
-                            DOCX
+                      {pdf.displayName}
+                    </td>
+
+                    {/* Format Badge with Student Active View Indicator */}
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-1">
+                        {pdf.hasPdf && (
+                          <span
+                            className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${
+                              pdf.activeFormat === "pdf" || !pdf.activeFormat
+                                ? "bg-rose-500/15 text-rose-600 ring-1 ring-rose-500/30 dark:bg-rose-500/25 dark:text-rose-300"
+                                : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+                            }`}
+                            title={
+                              pdf.activeFormat === "pdf" || !pdf.activeFormat
+                                ? "Visible to students as PDF (Inline Viewer enabled)"
+                                : "PDF available in archive"
+                            }
+                          >
+                            PDF {pdf.activeFormat === "pdf" || !pdf.activeFormat ? "• Active" : ""}
                           </span>
-                        ) : (
+                        )}
+
+                        {pdf.hasDocx && (
+                          <span
+                            className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[9px] font-extrabold ${
+                              pdf.activeFormat === "docx"
+                                ? "bg-blue-500/15 text-blue-600 ring-1 ring-blue-500/30 dark:bg-blue-500/25 dark:text-blue-300"
+                                : "bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500"
+                            }`}
+                            title={
+                              pdf.activeFormat === "docx"
+                                ? "Visible to students as DOCX (Download only)"
+                                : "Original Word file available in archive"
+                            }
+                          >
+                            DOCX {pdf.activeFormat === "docx" ? "• Active" : ""}
+                          </span>
+                        )}
+
+                        {!pdf.hasDocx && !pdf.hasPdf && (
                           <span className="inline-flex items-center rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
                             PDF
                           </span>
                         )}
                       </div>
                     </td>
+
                     <td className="px-3 py-2.5 text-teal-600 dark:text-teal-400 font-medium">
                       {pdf.subject}
                     </td>
@@ -546,8 +644,8 @@ export const PdfManagementSection: React.FC = () => {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* View inline button (PDF documents only) */}
-                        {isPdfDocument(pdf) && (
+                        {/* View inline button (Only available when PDF version exists) */}
+                        {pdf.hasPdf !== false && (
                           <button
                             type="button"
                             onClick={() =>
@@ -560,28 +658,49 @@ export const PdfManagementSection: React.FC = () => {
                           </button>
                         )}
 
-                        {/* Download button (Both PDF and DOCX) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const link = document.createElement("a");
-                            link.href = getPdfDownloadUrl(pdf._id);
-                            link.download = pdf.displayName;
-                            document.body.appendChild(link);
-                            link.click();
-                            document.body.removeChild(link);
-                          }}
-                          title={isDocxDocument(pdf) ? "Download Word Document" : "Download PDF"}
-                          className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-teal-400"
-                        >
-                          <Download className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
-                        </button>
+                        {/* Download PDF button */}
+                        {pdf.hasPdf !== false && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const link = document.createElement("a");
+                              link.href = getAdminFormatDownloadUrl(pdf._id, "pdf");
+                              link.download = `${pdf.displayName}.pdf`;
+                              document.body.appendChild(link);
+                              link.click();
+                              document.body.removeChild(link);
+                            }}
+                            title="Download PDF"
+                            className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-rose-600 transition-all duration-150 hover:border-rose-500/50 hover:bg-rose-50/50 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-rose-400"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        )}
 
-                        {/* Edit metadata button */}
+                        {/* Download Original DOCX button (if available) */}
+                        {pdf.hasDocx && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const link = document.createElement("a");
+                              link.href = getAdminFormatDownloadUrl(pdf._id, "docx");
+                              link.download = `${pdf.displayName}.docx`;
+                              document.body.appendChild(link);
+                              link.click();
+                              document.body.removeChild(link);
+                            }}
+                            title="Download Original Word (.docx)"
+                            className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-blue-600 transition-all duration-150 hover:border-blue-500/50 hover:bg-blue-50/50 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-blue-400"
+                          >
+                            <Download className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+
+                        {/* Edit metadata & toggle format button */}
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(pdf)}
-                          title="Edit"
+                          title="Edit Document & Toggle View Format"
                           className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-blue-500/50 hover:bg-blue-50/50 hover:text-blue-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-blue-400"
                         >
                           <Edit className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
@@ -607,19 +726,24 @@ export const PdfManagementSection: React.FC = () => {
       </div>
 
       {/* ========================================================================= */}
-      {/* CUSTOM EDIT METADATA MODAL (Cute, high contrast, backdrop blur)            */}
+      {/* EDIT DOCUMENT & FORMAT TOGGLE MODAL                                      */}
       {/* ========================================================================= */}
       {editingPdf && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
           <div className="relative w-full max-w-md rounded-3xl border border-slate-200/80 bg-white p-6 shadow-2xl dark:border-slate-800/80 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800/80">
-              <h3 className="font-heading text-base font-extrabold text-slate-900 dark:text-white">
-                Edit PDF Metadata
-              </h3>
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                  <Edit className="h-4 w-4" />
+                </div>
+                <h3 className="font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+                  Edit Document Metadata
+                </h3>
+              </div>
               <button
                 type="button"
                 onClick={() => setEditingPdf(null)}
-                className="rounded-xl p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -677,6 +801,44 @@ export const PdfManagementSection: React.FC = () => {
                   className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 py-2 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
               </div>
+
+              {/* Student View Format Toggle (Only visible if document has both formats) */}
+              {editingPdf?.hasDocx && editingPdf?.hasPdf && (
+                <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800/80 dark:bg-slate-800/60">
+                  <label className="mb-1.5 block text-xs font-bold text-slate-900 dark:text-white">
+                    Format Shown to Students
+                  </label>
+                  <p className="mb-2.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    Choose whether students view this note as a PDF (with inline viewer) or as the original Word document.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditActiveFormat("pdf")}
+                      className={`flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition-all ${
+                        editActiveFormat === "pdf"
+                          ? "border-teal-500 bg-white text-teal-700 ring-2 ring-teal-500/20 shadow-sm dark:bg-slate-900 dark:text-teal-300"
+                          : "border-slate-200/80 bg-transparent text-slate-500 hover:bg-white dark:border-slate-700/80 dark:hover:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      <span className="text-xs font-bold">PDF Format</span>
+                      <span className="text-[10px] text-slate-400">Inline Viewer + Download</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setEditActiveFormat("docx")}
+                      className={`flex flex-col items-center justify-center rounded-xl border p-2.5 text-center transition-all ${
+                        editActiveFormat === "docx"
+                          ? "border-blue-500 bg-white text-blue-700 ring-2 ring-blue-500/20 shadow-sm dark:bg-slate-900 dark:text-blue-300"
+                          : "border-slate-200/80 bg-transparent text-slate-500 hover:bg-white dark:border-slate-700/80 dark:hover:bg-slate-800 dark:text-slate-400"
+                      }`}
+                    >
+                      <span className="text-xs font-bold">DOCX Format</span>
+                      <span className="text-[10px] text-slate-400">Download Only</span>
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="mt-6 flex justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800/80">
@@ -701,7 +863,7 @@ export const PdfManagementSection: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* CUSTOM DELETE CONFIRMATION MODAL (Cute & crystal clear)                   */}
+      {/* CUSTOM DELETE CONFIRMATION MODAL                                         */}
       {/* ========================================================================= */}
       {deletingPdf && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
@@ -716,7 +878,7 @@ export const PdfManagementSection: React.FC = () => {
               </h4>
 
               <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-                This document will be permanently removed from server storage and database.
+                This document (and all associated PDF &amp; DOCX files in R2 storage) will be permanently removed.
               </p>
 
               <div className="mt-6 flex items-center justify-center gap-3">
@@ -733,7 +895,7 @@ export const PdfManagementSection: React.FC = () => {
                   disabled={deleteProcessing}
                   className="rounded-xl bg-gradient-to-r from-red-500 to-rose-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition-all hover:from-red-600 hover:to-rose-700 active:scale-95 disabled:opacity-50"
                 >
-                  {deleteProcessing ? "Deleting..." : "Yes, Delete PDF"}
+                  {deleteProcessing ? "Deleting..." : "Yes, Delete Document"}
                 </button>
               </div>
             </div>

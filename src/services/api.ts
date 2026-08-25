@@ -68,6 +68,14 @@ export interface PdfItem {
   originalName: string;
   fileSize: number;
   mimeType: string;
+  originalFormat?: "pdf" | "docx" | "doc";
+  hasPdf?: boolean;
+  hasDocx?: boolean;
+  pdfKey?: string | null;
+  docxKey?: string | null;
+  pdfFileSize?: number;
+  docxFileSize?: number;
+  activeFormat?: "pdf" | "docx";
   createdAt: string;
   updatedAt: string;
 }
@@ -94,28 +102,41 @@ export const getApiBaseUrl = () => API_BASE_URL;
 // Helper to construct PDF direct view URL (without download)
 export const getPdfViewUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/view`;
 
-// Helper to construct direct download URL
+// Helper to construct direct download URL (uses document's active format)
 export const getPdfDownloadUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/download`;
 
-// Helper to check if a document is a PDF (supports inline viewing)
+// Helper for admin to download specific format (PDF or DOCX)
+export const getAdminFormatDownloadUrl = (id: string, format: "pdf" | "docx") =>
+  `${API_BASE_URL}/pdfs/${id}/download?format=${format}`;
+
+// Helper to check if a document is displayed as a PDF to the user (supports inline viewing)
 export const isPdfDocument = (doc: {
+  activeFormat?: "pdf" | "docx";
+  hasPdf?: boolean;
   filename?: string;
   originalName?: string;
   mimeType?: string;
   displayName?: string;
 }): boolean => {
+  if (doc.activeFormat === "docx") return false;
+  if (doc.activeFormat === "pdf") return true;
+  if (doc.hasPdf === true) return true;
   if (doc.mimeType === "application/pdf") return true;
   const name = (doc.originalName || doc.filename || doc.displayName || "").toLowerCase();
   return name.endsWith(".pdf");
 };
 
-// Helper to check if a document is a Word Document (DOCX / DOC)
+// Helper to check if a document is displayed as a Word Document (DOCX / DOC)
 export const isDocxDocument = (doc: {
+  activeFormat?: "pdf" | "docx";
+  hasDocx?: boolean;
   filename?: string;
   originalName?: string;
   mimeType?: string;
   displayName?: string;
 }): boolean => {
+  if (doc.activeFormat === "docx") return true;
+  if (doc.activeFormat === "pdf") return false;
   const name = (doc.originalName || doc.filename || doc.displayName || "").toLowerCase();
   return (
     name.endsWith(".docx") ||
