@@ -625,19 +625,21 @@ export const StudentArchivePage: React.FC = () => {
                 </div>
 
                 {/* PDFs Header & Grid Section */}
+                {/* PDFs Header & Grid Section */}
                 <div>
-                  <div className="mb-3 flex items-center justify-between gap-2 px-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-heading text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-                        {selectedSubject ? selectedSubject : `Semester ${selectedSemester}`}
-                      </h3>
-                      <span className="inline-flex items-center rounded-full bg-teal-500/10 px-2.5 py-0.5 text-xs font-bold text-teal-700 dark:bg-teal-500/20 dark:text-teal-300">
-                        {filteredPdfs.length} {filteredPdfs.length === 1 ? "File" : "Files"}
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] font-semibold text-slate-400 dark:text-slate-500">
-                      Sem {selectedSemester} Notes
+                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between px-1">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="font-heading text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+                          {selectedSubject ? selectedSubject : `Semester ${selectedSemester}`}
+                        </h3>
+                        <span className="inline-flex shrink-0 items-center rounded-full bg-teal-500/10 px-2.5 py-0.5 text-xs font-bold text-teal-700 ring-1 ring-teal-500/20 dark:bg-teal-500/15 dark:text-teal-300">
+                          {filteredPdfs.length} {filteredPdfs.length === 1 ? "File" : "Files"}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                        Semester {selectedSemester} Curriculum Archive
+                      </p>
                     </div>
                   </div>
 
@@ -693,36 +695,36 @@ export const StudentArchivePage: React.FC = () => {
                         >
                           <div>
                             {/* Card Badges Row */}
-                            <div className="mb-2.5 flex items-center justify-between gap-1.5">
-                              {isDocxDocument(pdf) ? (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2 py-0.5 text-[11px] font-extrabold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400">
-                                  <FileText className="h-3 w-3" />
-                                  <span>DOCX</span>
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[11px] font-extrabold text-rose-600 ring-1 ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-400">
-                                  <FileText className="h-3 w-3" />
-                                  <span>PDF</span>
-                                </span>
-                              )}
-
-                              <div className="flex items-center gap-1.5">
+                            <div className="mb-2.5 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {isDocxDocument(pdf) ? (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2 py-0.5 text-[11px] font-extrabold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400">
+                                    <FileText className="h-3 w-3" />
+                                    <span>DOCX</span>
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[11px] font-extrabold text-rose-600 ring-1 ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-400">
+                                    <FileText className="h-3 w-3" />
+                                    <span>PDF</span>
+                                  </span>
+                                )}
                                 <span className="inline-flex items-center rounded-lg bg-teal-500/10 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
                                   Sem {pdf.semester}
                                 </span>
-                                <span className="text-[10px] font-semibold text-slate-400 dark:text-slate-500">
-                                  {formatFileSize(pdf.fileSize)}
-                                </span>
                               </div>
+
+                              <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
+                                {formatFileSize(pdf.fileSize)}
+                              </span>
                             </div>
 
                             {/* Subject Subtitle */}
-                            <div className="font-heading mb-1 text-[11px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400">
+                            <div className="font-heading mb-1 text-[11px] font-bold uppercase tracking-wider text-teal-600 dark:text-teal-400 line-clamp-1">
                               {pdf.subject}
                             </div>
 
                             {/* Display Name */}
-                            <h4 className="font-heading text-sm font-bold leading-snug text-slate-900 transition-colors group-hover:text-teal-600 dark:text-white dark:group-hover:text-teal-400">
+                            <h4 className="font-heading text-sm font-bold leading-snug text-slate-900 transition-colors group-hover:text-teal-600 dark:text-white dark:group-hover:text-teal-400 break-words">
                               {pdf.displayName}
                             </h4>
 

@@ -202,42 +202,42 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
             <table className="w-full text-left text-xs text-slate-600 dark:text-slate-300">
               <thead className="border-b border-slate-100 bg-slate-50/50 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:border-slate-800/80 dark:bg-slate-800/50 dark:text-slate-400">
                 <tr>
-                  <th className="px-3 py-2.5">Document Title</th>
-                  <th className="px-3 py-2.5">Subject</th>
-                  <th className="px-3 py-2.5">Semester</th>
-                  <th className="px-3 py-2.5">Uploaded</th>
-                  <th className="px-3 py-2.5 text-right">Action</th>
+                  <th className="px-3.5 py-3">Document Title</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Subject</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Semester</th>
+                  <th className="px-3.5 py-3 whitespace-nowrap">Uploaded</th>
+                  <th className="px-3.5 py-3 text-right whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
                 {recentPdfs.map((pdf) => (
                   <tr key={pdf._id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
-                    <td className="px-3 py-3 font-semibold text-slate-900 dark:text-white">
-                      <div className="flex items-center gap-1.5">
-                        <span>{pdf.displayName}</span>
+                    <td className="px-3.5 py-3 font-semibold text-slate-900 dark:text-white max-w-xs sm:max-w-sm">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="break-words">{pdf.displayName}</span>
                         {isDocxDocument(pdf) ? (
-                          <span className="inline-flex items-center rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                          <span className="inline-flex shrink-0 items-center rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400 whitespace-nowrap">
                             DOCX
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
+                          <span className="inline-flex shrink-0 items-center rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-600 dark:bg-rose-500/20 dark:text-rose-400 whitespace-nowrap">
                             PDF
                           </span>
                         )}
                       </div>
                     </td>
-                    <td className="px-3 py-3 font-medium text-teal-600 dark:text-teal-400">
+                    <td className="px-3.5 py-3 font-medium text-teal-600 dark:text-teal-400 whitespace-nowrap">
                       {pdf.subject}
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="px-3.5 py-3 whitespace-nowrap">
                       <span className="inline-flex items-center rounded-lg bg-teal-500/10 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
                         Sem {pdf.semester}
                       </span>
                     </td>
-                    <td className="px-3 py-3 text-[11px] text-slate-400 dark:text-slate-500">
+                    <td className="px-3.5 py-3 text-[11px] text-slate-400 dark:text-slate-500 whitespace-nowrap">
                       {formatUploadDate(pdf.createdAt)}
                     </td>
-                    <td className="px-3 py-3 text-right">
+                    <td className="px-3.5 py-3 text-right whitespace-nowrap">
                       {isPdfDocument(pdf) ? (
                         <button
                           type="button"
