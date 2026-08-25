@@ -41,6 +41,7 @@ export const PdfManagementSection: React.FC = () => {
   const [uploading, setUploading] = useState<boolean>(false);
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // PDF Table & Filters State
@@ -92,32 +93,66 @@ export const PdfManagementSection: React.FC = () => {
       selectedFile.type.includes("word")
     : false;
 
-  // Handle File Selection (PDF and DOCX supported)
+  // Process selected or dropped file
+  const processFile = (file: File) => {
+    const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+    const validExts = [".pdf", ".docx", ".doc"];
+
+    if (
+      file.type === "application/pdf" ||
+      file.type.includes("word") ||
+      validExts.includes(ext)
+    ) {
+      setSelectedFile(file);
+      setUploadError(null);
+
+      // Auto-suggest display name from filename if empty
+      if (!uploadDisplayName.trim()) {
+        const cleanName = file.name
+          .replace(/\.(pdf|docx|doc)$/i, "")
+          .replace(/[-_]/g, " ");
+        setUploadDisplayName(cleanName.trim());
+      }
+    } else {
+      setUploadError("Only PDF (.pdf) and Word documents (.docx, .doc) are supported!");
+      setSelectedFile(null);
+    }
+  };
+
+  // Handle File Input Change
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
-      const validExts = [".pdf", ".docx", ".doc"];
+      processFile(e.target.files[0]);
+    }
+  };
 
-      if (
-        file.type === "application/pdf" ||
-        file.type.includes("word") ||
-        validExts.includes(ext)
-      ) {
-        setSelectedFile(file);
-        setUploadError(null);
+  // Drag and Drop Event Handlers
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDragging) setIsDragging(true);
+  };
 
-        // Auto-suggest display name from filename if empty
-        if (!uploadDisplayName.trim()) {
-          const cleanName = file.name
-            .replace(/\.(pdf|docx|doc)$/i, "")
-            .replace(/[-_]/g, " ");
-          setUploadDisplayName(cleanName.trim());
-        }
-      } else {
-        setUploadError("Only PDF (.pdf) and Word documents (.docx, .doc) are supported!");
-        setSelectedFile(null);
-      }
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      processFile(e.dataTransfer.files[0]);
     }
   };
 
@@ -389,8 +424,14 @@ export const PdfManagementSection: React.FC = () => {
             </label>
             <div
               onClick={() => fileInputRef.current?.click()}
-              className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition-all duration-200 ${
-                selectedFile
+              onDragOver={handleDragOver}
+              onDragEnter={handleDragEnter}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              className={`group flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition-all duration-200 ${
+                isDragging
+                  ? "scale-[1.01] border-teal-500 bg-teal-500/10 shadow-lg shadow-teal-500/10 ring-4 ring-teal-500/20 dark:bg-teal-950/40"
+                  : selectedFile
                   ? "border-teal-500 bg-teal-50/30 dark:border-teal-500 dark:bg-teal-950/20"
                   : "border-slate-300/80 bg-slate-50/50 hover:border-teal-500/60 hover:bg-slate-50 dark:border-slate-700/80 dark:bg-slate-800/50 dark:hover:border-teal-500/60 dark:hover:bg-slate-800"
               }`}
@@ -413,7 +454,7 @@ export const PdfManagementSection: React.FC = () => {
                       {selectedFile.name}
                     </p>
                     <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                      {formatFileSize(selectedFile.size)} • Click to choose different file
+                      {formatFileSize(selectedFile.size)} • Click or drop new file to replace
                     </p>
                   </div>
                   <button
@@ -430,11 +471,19 @@ export const PdfManagementSection: React.FC = () => {
                 </div>
               ) : (
                 <>
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500/10 text-teal-600 transition-transform group-hover:scale-110 dark:bg-teal-500/20 dark:text-teal-400">
+                  <div
+                    className={`flex h-10 w-10 items-center justify-center rounded-2xl transition-transform dark:bg-teal-500/20 dark:text-teal-400 ${
+                      isDragging
+                        ? "scale-125 bg-teal-500 text-white shadow-md shadow-teal-500/30 animate-bounce"
+                        : "bg-teal-500/10 text-teal-600 group-hover:scale-110"
+                    }`}
+                  >
                     <Upload className="h-5 w-5" />
                   </div>
-                  <p className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Click to browse or drop PDF / Word (.docx) file here
+                  <p className="mt-2.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                    {isDragging
+                      ? "Drop your PDF or Word document here!"
+                      : "Click to browse or drop PDF / Word (.docx) file here"}
                   </p>
                   <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
                     Supports documents up to 50 MB
