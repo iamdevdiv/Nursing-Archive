@@ -111,8 +111,8 @@ export const getAdminFormatDownloadUrl = (id: string, format: "pdf" | "docx") =>
 
 // Helper to check if a document is displayed as a PDF to the user (supports inline viewing)
 export const isPdfDocument = (doc: {
-  activeFormat?: "pdf" | "docx";
-  originalFormat?: "pdf" | "docx" | "doc";
+  activeFormat?: "pdf" | "docx" | string;
+  originalFormat?: "pdf" | "docx" | "doc" | string;
   hasPdf?: boolean;
   pdfKey?: string | null;
   filename?: string;
@@ -123,8 +123,7 @@ export const isPdfDocument = (doc: {
   if (doc.activeFormat === "docx") return false;
   if (doc.originalFormat === "docx" || doc.originalFormat === "doc") {
     // DOCX original ONLY counts as PDF if pdfKey is present or hasPdf is true
-    if (!doc.pdfKey && doc.hasPdf !== true) return false;
-    return doc.activeFormat !== "docx";
+    return Boolean(doc.pdfKey || doc.hasPdf);
   }
   if (doc.activeFormat === "pdf") return true;
   if (doc.hasPdf === true) return true;
@@ -135,8 +134,8 @@ export const isPdfDocument = (doc: {
 
 // Helper to check if a document is displayed as a Word Document (DOCX / DOC)
 export const isDocxDocument = (doc: {
-  activeFormat?: "pdf" | "docx";
-  originalFormat?: "pdf" | "docx" | "doc";
+  activeFormat?: "pdf" | "docx" | string;
+  originalFormat?: "pdf" | "docx" | "doc" | string;
   hasPdf?: boolean;
   pdfKey?: string | null;
   filename?: string;
