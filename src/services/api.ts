@@ -102,8 +102,9 @@ export const getApiBaseUrl = () => API_BASE_URL;
 // Helper to construct PDF direct view URL (without download)
 export const getPdfViewUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/view`;
 
-// Helper to construct direct download URL (uses document's active format)
-export const getPdfDownloadUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/download`;
+// Helper to construct direct download URL (uses document's active format or specific format)
+export const getPdfDownloadUrl = (id: string, format?: "pdf" | "docx") =>
+  format ? `${API_BASE_URL}/pdfs/${id}/download?format=${format}` : `${API_BASE_URL}/pdfs/${id}/download`;
 
 // Helper for admin to download specific format (PDF or DOCX)
 export const getAdminFormatDownloadUrl = (id: string, format: "pdf" | "docx") =>

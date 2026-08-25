@@ -756,7 +756,7 @@ export const StudentArchivePage: React.FC = () => {
                                 onClick={() => {
                                   const cleanTitle = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
                                   const link = document.createElement("a");
-                                  link.href = getPdfDownloadUrl(pdf._id);
+                                  link.href = getPdfDownloadUrl(pdf._id, "pdf");
                                   link.download = `${cleanTitle}.pdf`;
                                   document.body.appendChild(link);
                                   link.click();
@@ -776,7 +776,7 @@ export const StudentArchivePage: React.FC = () => {
                                 onClick={() => {
                                   const cleanTitle = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
                                   const link = document.createElement("a");
-                                  link.href = getPdfDownloadUrl(pdf._id);
+                                  link.href = getPdfDownloadUrl(pdf._id, "docx");
                                   link.download = `${cleanTitle}.docx`;
                                   document.body.appendChild(link);
                                   link.click();

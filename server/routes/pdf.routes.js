@@ -657,8 +657,11 @@ router.put("/:id", requireAdmin, async (req, res) => {
           try {
             const docxSourceKey = pdf.docxKey || pdf.r2Key || pdf.filename;
             const docxBuffer = await getR2ObjectBuffer(docxSourceKey);
-            const convertedPdfBuffer = await convertDocxToPdfBuffer(docxBuffer, pdf.originalName || "document.docx");
-            const convertedPdfKey = `documents/${Date.now()}-${uuidv4().substring(0, 8)}.pdf`;
+            const convertedPdfBuffer = await convertDocxToPdf(
+              docxBuffer,
+              pdf.mimeType || "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            );
+            const convertedPdfKey = docxSourceKey.replace(/\.(docx|doc)$/i, "") + "-converted.pdf";
             await uploadBufferWithKeyToR2(convertedPdfBuffer, convertedPdfKey, "application/pdf");
             pdf.pdfKey = convertedPdfKey;
             pdf.hasPdf = true;
