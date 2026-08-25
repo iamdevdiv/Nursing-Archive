@@ -555,33 +555,24 @@ export const PdfManagementSection: React.FC = () => {
 
           {/* Auto-Convert Slider for DOCX/Word files (Enabled by default) */}
           {isSelectedFileDocx && (
-            <div className="rounded-2xl border border-teal-200/80 bg-gradient-to-r from-teal-50/60 to-emerald-50/40 p-3.5 dark:border-teal-900/50 dark:from-teal-950/30 dark:to-emerald-950/20 animate-fadeIn">
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-teal-500/10 text-teal-600 dark:bg-teal-500/20 dark:text-teal-300">
-                    <Sparkles className="h-4 w-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-                      Auto-Convert DOCX to PDF (Adobe API)
-                    </h4>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Converts Word file to PDF for students to view inline. Both original DOCX and PDF are archived in R2.
-                    </p>
-                  </div>
-                </div>
-
-                {/* Switch Toggle */}
-                <label className="relative inline-flex cursor-pointer items-center">
-                  <input
-                    type="checkbox"
-                    checked={autoConvertToPdf}
-                    onChange={(e) => setAutoConvertToPdf(e.target.checked)}
-                    className="peer sr-only"
-                  />
-                  <div className="peer h-6 w-11 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-teal-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:bg-slate-700"></div>
-                </label>
+            <div className="flex items-center justify-between rounded-xl border border-teal-200/70 bg-teal-50/50 px-3.5 py-2.5 dark:border-teal-900/50 dark:bg-teal-950/20 animate-fadeIn">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  Auto-convert to PDF
+                </span>
               </div>
+
+              {/* Switch Toggle */}
+              <label className="relative inline-flex cursor-pointer items-center">
+                <input
+                  type="checkbox"
+                  checked={autoConvertToPdf}
+                  onChange={(e) => setAutoConvertToPdf(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <div className="peer h-5 w-9 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-teal-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:bg-slate-700"></div>
+              </label>
             </div>
           )}
 
