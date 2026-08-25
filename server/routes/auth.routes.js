@@ -80,7 +80,7 @@ router.post("/student-login", async (req, res) => {
       const token = jwt.sign(
         { role: "universal", access: "student" },
         JWT_SECRET,
-        { expiresIn: "7d" }
+        { expiresIn: "3650d" } // User logged in forever
       );
 
       return res.json({
@@ -131,7 +131,7 @@ router.post("/student-login", async (req, res) => {
           name: user.name,
         },
         JWT_SECRET,
-        { expiresIn: "7d" }
+        { expiresIn: "3650d" } // User logged in forever
       );
 
       return res.json({
@@ -158,7 +158,7 @@ router.post("/student-login", async (req, res) => {
 // 3. Admin login
 router.post("/admin-login", async (req, res) => {
   try {
-    const { password } = req.body;
+    const { password, rememberMe } = req.body;
 
     if (!password) {
       return res
@@ -188,16 +188,20 @@ router.post("/admin-login", async (req, res) => {
         .json({ success: false, message: "Invalid admin password" });
     }
 
+    // 30 days if rememberMe is checked, otherwise 24 hours (session)
+    const expiresIn = rememberMe ? "30d" : "24h";
+
     const token = jwt.sign(
       { role: "admin", username: "admin" },
       JWT_SECRET,
-      { expiresIn: "7d" }
+      { expiresIn }
     );
 
     return res.json({
       success: true,
       message: "Admin authentication successful",
       token,
+      rememberMe: !!rememberMe,
       admin: { role: "admin", username: "admin" },
     });
   } catch (error) {

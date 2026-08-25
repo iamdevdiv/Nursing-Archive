@@ -27,7 +27,13 @@ import {
 import confetti from "canvas-confetti";
 
 import { useAuth } from "../context/AuthContext";
-import api, { PdfItem, getPdfViewUrl, getPdfDownloadUrl } from "../services/api";
+import api, {
+  PdfItem,
+  getPdfViewUrl,
+  getPdfDownloadUrl,
+  isPdfDocument,
+  isDocxDocument,
+} from "../services/api";
 import { formatUploadDate, formatFileSize } from "../utils/dateFormatter";
 
 const STORAGE_KEY_SEMESTER = "nursing_archive_selected_semester";
@@ -672,10 +678,17 @@ export const StudentArchivePage: React.FC = () => {
                           <div>
                             {/* Card Badges Row */}
                             <div className="mb-2.5 flex items-center justify-between gap-1.5">
-                              <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[11px] font-extrabold text-rose-600 ring-1 ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-400">
-                                <FileText className="h-3 w-3" />
-                                <span>PDF</span>
-                              </span>
+                              {isDocxDocument(pdf) ? (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2 py-0.5 text-[11px] font-extrabold text-blue-600 ring-1 ring-blue-500/20 dark:bg-blue-500/15 dark:text-blue-400">
+                                  <FileText className="h-3 w-3" />
+                                  <span>DOCX</span>
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-rose-500/10 px-2 py-0.5 text-[11px] font-extrabold text-rose-600 ring-1 ring-rose-500/20 dark:bg-rose-500/15 dark:text-rose-400">
+                                  <FileText className="h-3 w-3" />
+                                  <span>PDF</span>
+                                </span>
+                              )}
 
                               <div className="flex items-center gap-1.5">
                                 <span className="inline-flex items-center rounded-lg bg-teal-500/10 px-2 py-0.5 text-[10px] font-bold text-teal-700 dark:bg-teal-500/15 dark:text-teal-300">
@@ -705,36 +718,57 @@ export const StudentArchivePage: React.FC = () => {
                           </div>
 
                           {/* Action Buttons Row */}
-                          <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-slate-800/80">
-                            {/* Open in new tab without downloading */}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                window.open(getPdfViewUrl(pdf._id), "_blank")
-                              }
-                              className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/60 hover:text-teal-700 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-slate-800 dark:hover:text-teal-300"
-                            >
-                              <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5 text-teal-600 dark:text-teal-400" />
-                              <span>View</span>
-                            </button>
+                          {isPdfDocument(pdf) ? (
+                            <div className="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+                              {/* Open in new tab without downloading (PDF only) */}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  window.open(getPdfViewUrl(pdf._id), "_blank")
+                                }
+                                className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/60 hover:text-teal-700 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-slate-800 dark:hover:text-teal-300"
+                              >
+                                <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5 text-teal-600 dark:text-teal-400" />
+                                <span>View</span>
+                              </button>
 
-                            {/* Direct Download Button */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const link = document.createElement("a");
-                                link.href = getPdfDownloadUrl(pdf._id);
-                                link.download = pdf.displayName;
-                                document.body.appendChild(link);
-                                link.click();
-                                document.body.removeChild(link);
-                              }}
-                              className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 text-xs font-bold text-white shadow-sm shadow-teal-500/20 transition-all duration-150 hover:from-teal-600 hover:to-emerald-600 hover:shadow-md hover:shadow-teal-500/30 active:scale-95"
-                            >
-                              <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-y-0.5" />
-                              <span>Download</span>
-                            </button>
-                          </div>
+                              {/* Direct Download Button */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const link = document.createElement("a");
+                                  link.href = getPdfDownloadUrl(pdf._id);
+                                  link.download = pdf.displayName;
+                                  document.body.appendChild(link);
+                                  link.click();
+                                  document.body.removeChild(link);
+                                }}
+                                className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 text-xs font-bold text-white shadow-sm shadow-teal-500/20 transition-all duration-150 hover:from-teal-600 hover:to-emerald-600 hover:shadow-md hover:shadow-teal-500/30 active:scale-95"
+                              >
+                                <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-y-0.5" />
+                                <span>Download</span>
+                              </button>
+                            </div>
+                          ) : (
+                            <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800/80">
+                              {/* Direct Download Button Only (For DOCX Word Documents) */}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const link = document.createElement("a");
+                                  link.href = getPdfDownloadUrl(pdf._id);
+                                  link.download = pdf.displayName;
+                                  document.body.appendChild(link);
+                                  link.click();
+                                  document.body.removeChild(link);
+                                }}
+                                className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 text-xs font-bold text-white shadow-sm shadow-teal-500/20 transition-all duration-150 hover:from-teal-600 hover:to-emerald-600 hover:shadow-md hover:shadow-teal-500/30 active:scale-95"
+                              >
+                                <Download className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:translate-y-0.5" />
+                                <span>Download Document</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

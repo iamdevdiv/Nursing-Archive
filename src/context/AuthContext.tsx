@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from "react";
-import api from "../services/api";
+import api, { getAdminToken, getStudentToken } from "../services/api";
 
 interface StudentUser {
   role: "universal" | "student" | "admin";
@@ -14,7 +14,7 @@ interface AuthContextType {
   isAdminAuthenticated: boolean;
   loading: boolean;
   studentLogin: (credentials: { password: string; userId?: string }) => Promise<{ success: boolean; message?: string }>;
-  adminLogin: (password: string) => Promise<{ success: boolean; message?: string }>;
+  adminLogin: (password: string, rememberMe?: boolean) => Promise<{ success: boolean; message?: string }>;
   studentLogout: () => void;
   adminLogout: () => void;
   refreshAuthMode: () => Promise<void>;
@@ -29,6 +29,44 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
 
+  // BroadcastChannel for cross-tab session synchronization (Admin session-only login)
+  useEffect(() => {
+    let channel: BroadcastChannel | null = null;
+    try {
+      if (typeof window !== "undefined" && "BroadcastChannel" in window) {
+        channel = new BroadcastChannel("nursing_auth_channel");
+
+        channel.onmessage = (event) => {
+          const { type, token } = event.data || {};
+          if (type === "REQUEST_ADMIN_SESSION") {
+            const currentToken = getAdminToken();
+            if (currentToken && channel) {
+              channel.postMessage({ type: "SYNC_ADMIN_SESSION", token: currentToken });
+            }
+          } else if (type === "SYNC_ADMIN_SESSION" && token) {
+            if (!sessionStorage.getItem("nursing_admin_token") && !localStorage.getItem("nursing_admin_token")) {
+              sessionStorage.setItem("nursing_admin_token", token);
+              verifyAdminToken(token);
+            }
+          } else if (type === "ADMIN_LOGOUT") {
+            localStorage.removeItem("nursing_admin_token");
+            sessionStorage.removeItem("nursing_admin_token");
+            setIsAdminAuthenticated(false);
+          }
+        };
+
+        // If newly opened tab has no admin token in sessionStorage or localStorage, request from active tabs
+        if (!getAdminToken()) {
+          channel.postMessage({ type: "REQUEST_ADMIN_SESSION" });
+        }
+      }
+    } catch (_) {}
+
+    return () => {
+      if (channel) channel.close();
+    };
+  }, []);
+
   const fetchAuthMode = async () => {
     try {
       const res = await api.get("/auth/mode");
@@ -40,14 +78,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const verifyAdminToken = async (token: string) => {
+    try {
+      const res = await api.get("/auth/admin-me", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.data.success) {
+        setIsAdminAuthenticated(true);
+        return true;
+      }
+    } catch (_) {}
+    localStorage.removeItem("nursing_admin_token");
+    sessionStorage.removeItem("nursing_admin_token");
+    setIsAdminAuthenticated(false);
+    return false;
+  };
+
   const verifySessions = async () => {
     setLoading(true);
     await fetchAuthMode();
 
-    const studentToken = localStorage.getItem("nursing_student_token");
-    const adminToken = localStorage.getItem("nursing_admin_token");
+    const studentToken = getStudentToken();
+    const adminToken = getAdminToken();
 
-    // Verify student token
+    // Verify student token (User logged in forever)
     if (studentToken) {
       try {
         const res = await api.get("/auth/me", {
@@ -66,22 +120,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     }
 
-    // Verify admin token
+    // Verify admin token (Session or 30-day Remember Me)
     if (adminToken) {
-      try {
-        const res = await api.get("/auth/admin-me", {
-          headers: { Authorization: `Bearer ${adminToken}` },
-        });
-        if (res.data.success) {
-          setIsAdminAuthenticated(true);
-        } else {
-          localStorage.removeItem("nursing_admin_token");
-          setIsAdminAuthenticated(false);
-        }
-      } catch (err) {
-        localStorage.removeItem("nursing_admin_token");
-        setIsAdminAuthenticated(false);
-      }
+      await verifyAdminToken(adminToken);
     }
 
     setLoading(false);
@@ -95,6 +136,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await api.post("/auth/student-login", credentials);
       if (res.data.success && res.data.token) {
+        // Forever login in localStorage
         localStorage.setItem("nursing_student_token", res.data.token);
         setIsStudentAuthenticated(true);
         setStudentUser(res.data.user);
@@ -107,12 +149,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const adminLogin = async (password: string) => {
+  const adminLogin = async (password: string, rememberMe: boolean = false) => {
     try {
-      const res = await api.post("/auth/admin-login", { password });
+      const res = await api.post("/auth/admin-login", { password, rememberMe });
       if (res.data.success && res.data.token) {
-        localStorage.setItem("nursing_admin_token", res.data.token);
+        if (rememberMe) {
+          // Remember me for 30 days: persistent localStorage
+          localStorage.setItem("nursing_admin_token", res.data.token);
+          sessionStorage.removeItem("nursing_admin_token");
+        } else {
+          // Current window/session only: sessionStorage (cleared on browser close)
+          sessionStorage.setItem("nursing_admin_token", res.data.token);
+          localStorage.removeItem("nursing_admin_token");
+        }
+
         setIsAdminAuthenticated(true);
+
+        // Sync with any other open tabs
+        try {
+          if ("BroadcastChannel" in window) {
+            const channel = new BroadcastChannel("nursing_auth_channel");
+            channel.postMessage({ type: "SYNC_ADMIN_SESSION", token: res.data.token });
+            channel.close();
+          }
+        } catch (_) {}
+
         return { success: true, message: res.data.message };
       }
       return { success: false, message: res.data.message || "Admin login failed" };
@@ -130,7 +191,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const adminLogout = () => {
     localStorage.removeItem("nursing_admin_token");
+    sessionStorage.removeItem("nursing_admin_token");
     setIsAdminAuthenticated(false);
+
+    try {
+      if ("BroadcastChannel" in window) {
+        const channel = new BroadcastChannel("nursing_auth_channel");
+        channel.postMessage({ type: "ADMIN_LOGOUT" });
+        channel.close();
+      }
+    } catch (_) {}
   };
 
   return (

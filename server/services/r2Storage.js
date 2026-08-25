@@ -7,6 +7,14 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import path from "path";
 
+// Helper to determine Content-Type based on extension
+export const getMimeTypeFromExt = (ext = "") => {
+  const cleanExt = ext.toLowerCase();
+  if (cleanExt === ".docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  if (cleanExt === ".doc") return "application/msword";
+  return "application/pdf";
+};
+
 // Check if Cloudflare R2 environment variables are configured
 export const isR2Configured = () => {
   return !!(
@@ -24,12 +32,16 @@ export const getR2Client = () => {
   if (!isR2Configured()) return null;
 
   if (!s3ClientInstance) {
+    const accountId = (process.env.R2_ACCOUNT_ID || "").trim();
+    const accessKeyId = (process.env.R2_ACCESS_KEY_ID || "").trim();
+    const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
+
     s3ClientInstance = new S3Client({
       region: "auto",
-      endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
       credentials: {
-        accessKeyId: process.env.R2_ACCESS_KEY_ID,
-        secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+        accessKeyId,
+        secretAccessKey,
       },
     });
   }
@@ -38,29 +50,61 @@ export const getR2Client = () => {
 };
 
 /**
- * Upload PDF buffer directly to Cloudflare R2
+ * Generate a presigned PUT URL for direct browser-to-R2 upload (Bypasses Vercel 4.5MB payload limit)
  */
-export const uploadToR2 = async (fileBuffer, originalName, mimeType = "application/pdf") => {
+export const getR2PresignedUploadUrl = async (originalName, mimeType) => {
   const client = getR2Client();
   if (!client) {
     throw new Error("Cloudflare R2 is not configured");
   }
 
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
   const ext = path.extname(originalName).toLowerCase() || ".pdf";
-  const uniqueKey = `pdfs/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+  const contentType = mimeType || getMimeTypeFromExt(ext);
+  const uniqueKey = `documents/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
 
   const command = new PutObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+    Bucket: bucketName,
+    Key: uniqueKey,
+    ContentType: contentType,
+  });
+
+  // URL valid for 15 minutes (900 seconds)
+  const uploadUrl = await getSignedUrl(client, command, { expiresIn: 900 });
+
+  return {
+    uploadUrl,
+    key: uniqueKey,
+    bucket: bucketName,
+  };
+};
+
+/**
+ * Upload buffer directly to Cloudflare R2 (Server-side upload fallback)
+ */
+export const uploadToR2 = async (fileBuffer, originalName, mimeType) => {
+  const client = getR2Client();
+  if (!client) {
+    throw new Error("Cloudflare R2 is not configured");
+  }
+
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
+  const ext = path.extname(originalName).toLowerCase() || ".pdf";
+  const contentType = mimeType || getMimeTypeFromExt(ext);
+  const uniqueKey = `documents/${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`;
+
+  const command = new PutObjectCommand({
+    Bucket: bucketName,
     Key: uniqueKey,
     Body: fileBuffer,
-    ContentType: mimeType,
+    ContentType: contentType,
   });
 
   await client.send(command);
 
   return {
     key: uniqueKey,
-    bucket: process.env.R2_BUCKET_NAME,
+    bucket: bucketName,
     size: fileBuffer.length,
   };
 };
@@ -74,8 +118,9 @@ export const getR2ObjectStream = async (key) => {
     throw new Error("Cloudflare R2 is not configured");
   }
 
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
   const command = new GetObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+    Bucket: bucketName,
     Key: key,
   });
 
@@ -84,20 +129,22 @@ export const getR2ObjectStream = async (key) => {
 };
 
 /**
- * Generate a high-speed presigned URL for inline viewing
+ * Generate a high-speed presigned URL for inline viewing (PDFs only)
  */
-export const getR2PresignedViewUrl = async (key, displayName) => {
+export const getR2PresignedViewUrl = async (key, displayName, originalName = "") => {
   const client = getR2Client();
   if (!client) return null;
 
-  const safeFilename = displayName.endsWith(".pdf")
-    ? displayName
-    : `${displayName}.pdf`;
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
+  const ext = path.extname(key) || path.extname(originalName) || ".pdf";
+  const contentType = getMimeTypeFromExt(ext);
+  const baseName = displayName.replace(/\.(pdf|docx|doc)$/i, "");
+  const safeFilename = `${baseName}${ext}`;
 
   const command = new GetObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+    Bucket: bucketName,
     Key: key,
-    ResponseContentType: "application/pdf",
+    ResponseContentType: contentType,
     ResponseContentDisposition: `inline; filename="${encodeURIComponent(safeFilename)}"`,
   });
 
@@ -106,20 +153,22 @@ export const getR2PresignedViewUrl = async (key, displayName) => {
 };
 
 /**
- * Generate a high-speed presigned URL for direct downloading
+ * Generate a high-speed presigned URL for direct downloading (PDF & DOCX)
  */
-export const getR2PresignedDownloadUrl = async (key, displayName) => {
+export const getR2PresignedDownloadUrl = async (key, displayName, originalName = "") => {
   const client = getR2Client();
   if (!client) return null;
 
-  const safeFilename = displayName.endsWith(".pdf")
-    ? displayName
-    : `${displayName}.pdf`;
+  const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
+  const ext = path.extname(key) || path.extname(originalName) || ".pdf";
+  const contentType = getMimeTypeFromExt(ext);
+  const baseName = displayName.replace(/\.(pdf|docx|doc)$/i, "");
+  const safeFilename = `${baseName}${ext}`;
 
   const command = new GetObjectCommand({
-    Bucket: process.env.R2_BUCKET_NAME,
+    Bucket: bucketName,
     Key: key,
-    ResponseContentType: "application/pdf",
+    ResponseContentType: contentType,
     ResponseContentDisposition: `attachment; filename="${encodeURIComponent(safeFilename)}"`,
   });
 
@@ -128,15 +177,16 @@ export const getR2PresignedDownloadUrl = async (key, displayName) => {
 };
 
 /**
- * Delete PDF object from Cloudflare R2
+ * Delete object from Cloudflare R2
  */
 export const deleteFromR2 = async (key) => {
   const client = getR2Client();
   if (!client) return false;
 
   try {
+    const bucketName = (process.env.R2_BUCKET_NAME || "").trim();
     const command = new DeleteObjectCommand({
-      Bucket: process.env.R2_BUCKET_NAME,
+      Bucket: bucketName,
       Key: key,
     });
     await client.send(command);

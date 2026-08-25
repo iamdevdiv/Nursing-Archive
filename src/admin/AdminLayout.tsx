@@ -34,6 +34,7 @@ export const AdminLayout: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [adminPassword, setAdminPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(false); // Disabled by default
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -43,7 +44,7 @@ export const AdminLayout: React.FC = () => {
     setLoggingIn(true);
 
     try {
-      const res = await adminLogin(adminPassword);
+      const res = await adminLogin(adminPassword, rememberMe);
       if (res.success) {
         setAdminPassword("");
       } else {
@@ -162,6 +163,23 @@ export const AdminLayout: React.FC = () => {
                         className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/80 pl-10 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900 dark:focus:ring-teal-500/20"
                       />
                     </div>
+                  </div>
+
+                  {/* Remember Me for 30 Days Checkbox (Disabled/Unchecked by default) */}
+                  <div className="flex items-center">
+                    <label
+                      htmlFor="adminRememberMe"
+                      className="flex cursor-pointer select-none items-center gap-2 text-xs font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200"
+                    >
+                      <input
+                        id="adminRememberMe"
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="h-4 w-4 rounded border-slate-300 text-teal-600 focus:ring-2 focus:ring-teal-500/20 dark:border-slate-700 dark:bg-slate-800"
+                      />
+                      <span>Remember me for 30 days</span>
+                    </label>
                   </div>
 
                   <button

@@ -14,13 +14,25 @@ export const api = axios.create({
   },
 });
 
-// Attach JWT token from localStorage if present
+// Helper to get active admin token from localStorage or sessionStorage
+export const getAdminToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("nursing_admin_token") ||
+    sessionStorage.getItem("nursing_admin_token")
+  );
+};
+
+// Helper to get active student token
+export const getStudentToken = (): string | null => {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("nursing_student_token");
+};
+
+// Attach JWT token from localStorage/sessionStorage if present
 api.interceptors.request.use(
   (config) => {
-    const adminToken = localStorage.getItem("nursing_admin_token");
-    const studentToken = localStorage.getItem("nursing_student_token");
-
-    const token = adminToken || studentToken;
+    const token = getAdminToken() || getStudentToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -40,6 +52,7 @@ api.interceptors.response.use(
       const isAdminRoute = window.location.pathname.startsWith("/admin");
       if (isAdminRoute) {
         localStorage.removeItem("nursing_admin_token");
+        sessionStorage.removeItem("nursing_admin_token");
       }
     }
     return Promise.reject(error);
@@ -81,7 +94,34 @@ export const getApiBaseUrl = () => API_BASE_URL;
 // Helper to construct PDF direct view URL (without download)
 export const getPdfViewUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/view`;
 
-// Helper to construct PDF direct download URL
+// Helper to construct direct download URL
 export const getPdfDownloadUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/download`;
+
+// Helper to check if a document is a PDF (supports inline viewing)
+export const isPdfDocument = (doc: {
+  filename?: string;
+  originalName?: string;
+  mimeType?: string;
+  displayName?: string;
+}): boolean => {
+  if (doc.mimeType === "application/pdf") return true;
+  const name = (doc.originalName || doc.filename || doc.displayName || "").toLowerCase();
+  return name.endsWith(".pdf");
+};
+
+// Helper to check if a document is a Word Document (DOCX / DOC)
+export const isDocxDocument = (doc: {
+  filename?: string;
+  originalName?: string;
+  mimeType?: string;
+  displayName?: string;
+}): boolean => {
+  const name = (doc.originalName || doc.filename || doc.displayName || "").toLowerCase();
+  return (
+    name.endsWith(".docx") ||
+    name.endsWith(".doc") ||
+    (doc.mimeType ? doc.mimeType.includes("word") : false)
+  );
+};
 
 export default api;

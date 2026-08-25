@@ -17,7 +17,14 @@ import {
   X,
 } from "lucide-react";
 
-import api, { PdfItem, getPdfViewUrl, getPdfDownloadUrl } from "../../services/api";
+import api, {
+  PdfItem,
+  getPdfViewUrl,
+  getPdfDownloadUrl,
+  isPdfDocument,
+  isDocxDocument,
+} from "../../services/api";
+import axios from "axios";
 import { toTitleCase } from "../../utils/titleCase";
 import { formatFileSize, formatUploadDate } from "../../utils/dateFormatter";
 
@@ -75,27 +82,36 @@ export const PdfManagementSection: React.FC = () => {
     fetchPdfs();
   }, [filterSemester]);
 
-  // Handle File Selection
+  // Handle File Selection (PDF and DOCX supported)
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      if (file.type !== "application/pdf" && !file.name.endsWith(".pdf")) {
-        setUploadError("Only .pdf documents are supported!");
-        setSelectedFile(null);
-        return;
-      }
-      setSelectedFile(file);
-      setUploadError(null);
+      const ext = file.name.substring(file.name.lastIndexOf(".")).toLowerCase();
+      const validExts = [".pdf", ".docx", ".doc"];
 
-      // Auto-suggest display name from filename if empty
-      if (!uploadDisplayName.trim()) {
-        const cleanName = file.name.replace(/\.pdf$/i, "").replace(/[-_]/g, " ");
-        setUploadDisplayName(toTitleCase(cleanName));
+      if (
+        file.type === "application/pdf" ||
+        file.type.includes("word") ||
+        validExts.includes(ext)
+      ) {
+        setSelectedFile(file);
+        setUploadError(null);
+
+        // Auto-suggest display name from filename if empty
+        if (!uploadDisplayName.trim()) {
+          const cleanName = file.name
+            .replace(/\.(pdf|docx|doc)$/i, "")
+            .replace(/[-_]/g, " ");
+          setUploadDisplayName(toTitleCase(cleanName));
+        }
+      } else {
+        setUploadError("Only PDF (.pdf) and Word documents (.docx, .doc) are supported!");
+        setSelectedFile(null);
       }
     }
   };
 
-  // Handle Upload Submission
+  // Handle Upload Submission (Direct to Cloudflare R2 or local fallback)
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setUploadError(null);
@@ -118,31 +134,69 @@ export const PdfManagementSection: React.FC = () => {
 
     setUploading(true);
 
-    const formData = new FormData();
-    formData.append("file", selectedFile);
-    formData.append("semester", uploadSemester.toString());
-    formData.append("subject", toTitleCase(uploadSubject));
-    formData.append("displayName", toTitleCase(uploadDisplayName));
-
     try {
-      const res = await api.post("/pdfs/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+      // Step 1: Request presigned upload URL from backend
+      const urlRes = await api.post("/pdfs/upload-url", {
+        originalName: selectedFile.name,
+        mimeType: selectedFile.type || "application/pdf",
       });
 
-      if (res.data.success) {
-        setUploadSuccess(
-          `Successfully uploaded "${res.data.pdf.displayName}" to Semester ${res.data.pdf.semester}`
-        );
-        // Reset form
-        setSelectedFile(null);
-        setUploadSubject("");
-        setUploadDisplayName("");
-        if (fileInputRef.current) fileInputRef.current.value = "";
-        fetchPdfs();
+      if (urlRes.data.success && urlRes.data.useDirectUpload) {
+        // Step 2a: Direct Browser-to-Cloudflare-R2 Upload (Bypasses Vercel 4.5MB limit entirely)
+        await axios.put(urlRes.data.uploadUrl, selectedFile, {
+          headers: {
+            "Content-Type": selectedFile.type || "application/pdf",
+          },
+        });
+
+        // Step 3a: Register metadata in MongoDB
+        const saveRes = await api.post("/pdfs/save-metadata", {
+          semester: uploadSemester,
+          subject: toTitleCase(uploadSubject),
+          displayName: toTitleCase(uploadDisplayName),
+          r2Key: urlRes.data.key,
+          fileSize: selectedFile.size,
+          originalName: selectedFile.name,
+          mimeType: selectedFile.type || "application/pdf",
+        });
+
+        if (saveRes.data.success) {
+          setUploadSuccess(
+            `Successfully uploaded "${saveRes.data.pdf.displayName}" to Semester ${saveRes.data.pdf.semester}`
+          );
+          setSelectedFile(null);
+          setUploadSubject("");
+          setUploadDisplayName("");
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          fetchPdfs();
+        }
+      } else {
+        // Step 2b: Fallback Server-Side Upload (For local development or when R2 is offline)
+        const formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("semester", uploadSemester.toString());
+        formData.append("subject", toTitleCase(uploadSubject));
+        formData.append("displayName", toTitleCase(uploadDisplayName));
+
+        const res = await api.post("/pdfs/upload", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+
+        if (res.data.success) {
+          setUploadSuccess(
+            `Successfully uploaded "${res.data.pdf.displayName}" to Semester ${res.data.pdf.semester}`
+          );
+          setSelectedFile(null);
+          setUploadSubject("");
+          setUploadDisplayName("");
+          if (fileInputRef.current) fileInputRef.current.value = "";
+          fetchPdfs();
+        }
       }
     } catch (err: any) {
+      console.error("Upload error:", err);
       setUploadError(
-        err.response?.data?.message || "Failed to upload PDF. Please try again."
+        err.response?.data?.message || err.message || "Failed to upload PDF. Please try again."
       );
     } finally {
       setUploading(false);
@@ -220,10 +274,10 @@ export const PdfManagementSection: React.FC = () => {
           </div>
           <div>
             <h3 className="font-heading text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-              Upload Curriculum PDF
+              Upload Curriculum Document
             </h3>
             <p className="text-xs text-slate-400 dark:text-slate-500">
-              Subjects and titles will automatically be formatted into clean Title Case.
+              PDF and Word (.docx) files supported. Titles are automatically formatted into clean Title Case.
             </p>
           </div>
         </div>
@@ -299,7 +353,7 @@ export const PdfManagementSection: React.FC = () => {
               )}
             </div>
 
-            {/* PDF Display Name Input */}
+            {/* Document Display Name Input */}
             <div>
               <label htmlFor="uploadDisplayName" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Document Display Name
@@ -332,7 +386,7 @@ export const PdfManagementSection: React.FC = () => {
           {/* File Dropzone Input */}
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Select PDF Document
+              Select Document (.pdf, .docx, .doc)
             </label>
 
             <div
@@ -347,7 +401,7 @@ export const PdfManagementSection: React.FC = () => {
                 ref={fileInputRef}
                 id="pdfFileInput"
                 type="file"
-                accept="application/pdf"
+                accept=".pdf,.docx,.doc,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/msword"
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -370,11 +424,11 @@ export const PdfManagementSection: React.FC = () => {
                 </div>
               ) : (
                 <div className="mt-2 text-center">
-                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    Click to choose a file or drag and drop here
+                  <p className="font-heading text-xs font-bold text-slate-700 dark:text-slate-200">
+                    Click to choose file or drag and drop here
                   </p>
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                    PDF format only (Up to 50MB)
+                  <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                    PDF or Word (.docx) documents up to 50MB
                   </p>
                 </div>
               )}
@@ -478,7 +532,18 @@ export const PdfManagementSection: React.FC = () => {
                     className="hover:bg-slate-50/60 dark:hover:bg-slate-800/40"
                   >
                     <td className="px-3 py-2.5 font-semibold text-slate-900 dark:text-white">
-                      {pdf.displayName}
+                      <div className="flex items-center gap-1.5">
+                        <span>{pdf.displayName}</span>
+                        {isDocxDocument(pdf) ? (
+                          <span className="inline-flex items-center rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-blue-600 dark:bg-blue-500/20 dark:text-blue-400">
+                            DOCX
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-extrabold text-rose-600 dark:bg-rose-500/20 dark:text-rose-400">
+                            PDF
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-3 py-2.5 text-teal-600 dark:text-teal-400 font-medium">
                       {pdf.subject}
@@ -496,19 +561,21 @@ export const PdfManagementSection: React.FC = () => {
                     </td>
                     <td className="px-3 py-2.5 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* View inline button */}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            window.open(getPdfViewUrl(pdf._id), "_blank")
-                          }
-                          title="Open in New Tab"
-                          className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-teal-500/50 dark:hover:text-teal-400"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                        </button>
+                        {/* View inline button (PDF documents only) */}
+                        {isPdfDocument(pdf) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              window.open(getPdfViewUrl(pdf._id), "_blank")
+                            }
+                            title="Open PDF in New Tab"
+                            className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-teal-500/50 dark:hover:text-teal-400"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </button>
+                        )}
 
-                        {/* Download button */}
+                        {/* Download button (Both PDF and DOCX) */}
                         <button
                           type="button"
                           onClick={() => {
@@ -519,7 +586,7 @@ export const PdfManagementSection: React.FC = () => {
                             link.click();
                             document.body.removeChild(link);
                           }}
-                          title="Download PDF"
+                          title={isDocxDocument(pdf) ? "Download Word Document" : "Download PDF"}
                           className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:text-teal-400"
                         >
                           <Download className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />

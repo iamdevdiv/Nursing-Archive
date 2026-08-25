@@ -8,6 +8,7 @@ import { toTitleCase } from "../utils/titleCase.js";
 import {
   isR2Configured,
   uploadToR2,
+  getR2PresignedUploadUrl,
   getR2PresignedViewUrl,
   getR2PresignedDownloadUrl,
   getR2ObjectStream,
@@ -115,16 +116,16 @@ router.get("/:id/view", async (req, res) => {
     if (pdf.storageType === "r2" || pdf.r2Key) {
       const key = pdf.r2Key || pdf.filename;
       try {
-        const presignedUrl = await getR2PresignedViewUrl(key, pdf.displayName);
+        const presignedUrl = await getR2PresignedViewUrl(key, pdf.displayName, pdf.originalName);
         if (presignedUrl) {
           return res.redirect(presignedUrl);
         }
         // Fallback: stream from R2 directly
         const r2Stream = await getR2ObjectStream(key);
-        res.setHeader("Content-Type", "application/pdf");
+        res.setHeader("Content-Type", pdf.mimeType || "application/pdf");
         res.setHeader(
           "Content-Disposition",
-          `inline; filename="${encodeURIComponent(pdf.displayName)}.pdf"`
+          `inline; filename="${encodeURIComponent(pdf.displayName)}"`
         );
         return r2Stream.pipe(res);
       } catch (r2Err) {
@@ -136,14 +137,14 @@ router.get("/:id/view", async (req, res) => {
     // Local Disk Fallback
     const filePath = path.join(uploadDir, pdf.filename);
     if (!fs.existsSync(filePath)) {
-      return res.status(404).send("PDF file missing from storage");
+      return res.status(404).send("Document file missing from storage");
     }
 
-    const safeFilename = encodeURIComponent(
-      pdf.displayName.endsWith(".pdf") ? pdf.displayName : `${pdf.displayName}.pdf`
-    );
+    const ext = path.extname(pdf.filename) || path.extname(pdf.originalName) || ".pdf";
+    const baseName = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
+    const safeFilename = encodeURIComponent(`${baseName}${ext}`);
 
-    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Type", pdf.mimeType || "application/pdf");
     res.setHeader(
       "Content-Disposition",
       `inline; filename="${safeFilename}"; filename*=UTF-8''${safeFilename}`
@@ -152,33 +153,34 @@ router.get("/:id/view", async (req, res) => {
     const fileStream = fs.createReadStream(filePath);
     fileStream.pipe(res);
   } catch (error) {
-    console.error("Error viewing PDF:", error);
-    return res.status(500).send("Error streaming PDF");
+    console.error("Error viewing document:", error);
+    return res.status(500).send("Error streaming document");
   }
 });
 
-// 4. Download PDF directly (Attachment header)
+// 4. Download document directly (Attachment header)
 router.get("/:id/download", async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);
     if (!pdf) {
-      return res.status(404).send("PDF document not found");
+      return res.status(404).send("Document not found");
     }
 
     // Cloudflare R2 Storage (Direct download presigned redirect)
     if (pdf.storageType === "r2" || pdf.r2Key) {
       const key = pdf.r2Key || pdf.filename;
       try {
-        const presignedDownloadUrl = await getR2PresignedDownloadUrl(key, pdf.displayName);
+        const presignedDownloadUrl = await getR2PresignedDownloadUrl(key, pdf.displayName, pdf.originalName);
         if (presignedDownloadUrl) {
           return res.redirect(presignedDownloadUrl);
         }
         // Fallback: stream with attachment headers
         const r2Stream = await getR2ObjectStream(key);
-        const safeFilename = pdf.displayName.endsWith(".pdf")
-          ? pdf.displayName
-          : `${pdf.displayName}.pdf`;
-        res.setHeader("Content-Type", "application/pdf");
+        const ext = path.extname(key) || path.extname(pdf.originalName) || ".pdf";
+        const baseName = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
+        const safeFilename = `${baseName}${ext}`;
+
+        res.setHeader("Content-Type", pdf.mimeType || "application/octet-stream");
         res.setHeader(
           "Content-Disposition",
           `attachment; filename="${encodeURIComponent(safeFilename)}"`
@@ -193,12 +195,12 @@ router.get("/:id/download", async (req, res) => {
     // Local Disk Fallback
     const filePath = path.join(uploadDir, pdf.filename);
     if (!fs.existsSync(filePath)) {
-      return res.status(404).send("PDF file missing from storage");
+      return res.status(404).send("Document file missing from storage");
     }
 
-    const downloadName = pdf.displayName.endsWith(".pdf")
-      ? pdf.displayName
-      : `${pdf.displayName}.pdf`;
+    const ext = path.extname(pdf.filename) || path.extname(pdf.originalName) || ".pdf";
+    const baseName = pdf.displayName.replace(/\.(pdf|docx|doc)$/i, "");
+    const downloadName = `${baseName}${ext}`;
 
     return res.download(filePath, downloadName, (err) => {
       if (err && !res.headersSent) {
@@ -208,11 +210,90 @@ router.get("/:id/download", async (req, res) => {
     });
   } catch (error) {
     console.error("Error initiating download:", error);
-    return res.status(500).send("Error downloading PDF");
+    return res.status(500).send("Error downloading document");
   }
 });
 
-// 5. Upload new PDF (Admin only)
+// 5a. Request Presigned Upload URL for direct Browser-to-Cloudflare-R2 upload (Bypasses Vercel 4.5MB limit)
+router.post("/upload-url", requireAdmin, async (req, res) => {
+  try {
+    if (!isR2Configured()) {
+      return res.json({
+        success: true,
+        useDirectUpload: false,
+      });
+    }
+
+    const { originalName, mimeType } = req.body;
+    const { uploadUrl, key } = await getR2PresignedUploadUrl(
+      originalName || "document.pdf",
+      mimeType || "application/pdf"
+    );
+
+    return res.json({
+      success: true,
+      useDirectUpload: true,
+      uploadUrl,
+      key,
+    });
+  } catch (err) {
+    console.error("Presigned upload URL generation failed:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to generate direct upload URL",
+      error: err.message,
+    });
+  }
+});
+
+// 5b. Save PDF metadata after direct browser-to-R2 upload
+router.post("/save-metadata", requireAdmin, async (req, res) => {
+  try {
+    const { semester, subject, displayName, r2Key, fileSize, originalName, mimeType } = req.body;
+
+    if (!semester || !subject || !displayName || !r2Key) {
+      return res.status(400).json({
+        success: false,
+        message: "Semester, subject, display name, and upload key are required",
+      });
+    }
+
+    const parsedSemester = Number(semester);
+    if (isNaN(parsedSemester) || parsedSemester < 1 || parsedSemester > 8) {
+      return res.status(400).json({
+        success: false,
+        message: "Semester must be a number between 1 and 8",
+      });
+    }
+
+    const newPdf = await Pdf.create({
+      displayName: toTitleCase(displayName),
+      subject: toTitleCase(subject),
+      semester: parsedSemester,
+      filename: r2Key,
+      r2Key,
+      storageType: "r2",
+      originalName: originalName || "document.pdf",
+      fileSize: Number(fileSize) || 0,
+      mimeType: mimeType || "application/pdf",
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "PDF uploaded and registered successfully",
+      pdf: newPdf,
+    });
+  } catch (err) {
+    console.error("Save metadata error:", err);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to save PDF metadata",
+      error: err.message,
+    });
+  }
+});
+
+// 5c. Upload new PDF via server (Fallback for local dev or small files)
 router.post(
   "/upload",
   requireAdmin,

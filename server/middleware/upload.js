@@ -15,14 +15,23 @@ if (!fs.existsSync(uploadDir)) {
   } catch (_) {}
 }
 
-const fileFilter = (req, file, cb) => {
-  const allowedMime = file.mimetype === "application/pdf";
-  const allowedExt = path.extname(file.originalname).toLowerCase() === ".pdf";
+const ALLOWED_EXTENSIONS = [".pdf", ".docx", ".doc"];
+const ALLOWED_MIME_TYPES = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/msword",
+  "application/octet-stream",
+];
 
-  if (allowedMime || allowedExt) {
+const fileFilter = (req, file, cb) => {
+  const ext = path.extname(file.originalname).toLowerCase();
+  const isExtAllowed = ALLOWED_EXTENSIONS.includes(ext);
+  const isMimeAllowed = ALLOWED_MIME_TYPES.includes(file.mimetype);
+
+  if (isExtAllowed || isMimeAllowed) {
     cb(null, true);
   } else {
-    cb(new Error("Only PDF documents (.pdf) are allowed!"), false);
+    cb(new Error("Only PDF (.pdf) and Word documents (.docx, .doc) are allowed!"), false);
   }
 };
 
@@ -35,4 +44,4 @@ export const upload = multer({
   fileFilter: fileFilter,
 });
 
-export { uploadDir };
+export { uploadDir, ALLOWED_EXTENSIONS, ALLOWED_MIME_TYPES };
