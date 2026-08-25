@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   Spinner,
   Alert,
@@ -85,6 +85,28 @@ export const PdfManagementSection: React.FC = () => {
   useEffect(() => {
     fetchPdfs();
   }, [filterSemester]);
+
+  // Existing subjects for the selected upload semester
+  const availableSubjectsForUpload = useMemo(() => {
+    const set = new Set<string>();
+    pdfsList.forEach((pdf) => {
+      if (pdf.semester === uploadSemester && pdf.subject && pdf.subject.trim()) {
+        set.add(pdf.subject.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [pdfsList, uploadSemester]);
+
+  // Existing subjects for the selected edit semester
+  const availableSubjectsForEdit = useMemo(() => {
+    const set = new Set<string>();
+    pdfsList.forEach((pdf) => {
+      if (pdf.semester === editSemester && pdf.subject && pdf.subject.trim()) {
+        set.add(pdf.subject.trim());
+      }
+    });
+    return Array.from(set).sort();
+  }, [pdfsList, editSemester]);
 
   // Is selected file a DOCX / DOC
   const isSelectedFileDocx = selectedFile
@@ -374,11 +396,18 @@ export const PdfManagementSection: React.FC = () => {
               </select>
             </div>
 
-            {/* Subject Name Input */}
+            {/* Subject Name Input with existing subject suggestions */}
             <div>
-              <label htmlFor="uploadSubject" className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                Subject Name
-              </label>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label htmlFor="uploadSubject" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Subject Name
+                </label>
+                {availableSubjectsForUpload.length > 0 && (
+                  <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-400">
+                    {availableSubjectsForUpload.length} in Sem {uploadSemester}
+                  </span>
+                )}
+              </div>
               <div className="relative">
                 <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
                   <BookOpen className="h-4 w-4 text-slate-400" />
@@ -386,13 +415,44 @@ export const PdfManagementSection: React.FC = () => {
                 <input
                   id="uploadSubject"
                   type="text"
-                  placeholder="e.g. Anatomy and Physiology"
+                  list="upload-subjects-datalist"
+                  placeholder={
+                    availableSubjectsForUpload.length > 0
+                      ? "Choose existing or type new..."
+                      : "e.g. Anatomy and Physiology"
+                  }
                   value={uploadSubject}
                   onChange={(e) => setUploadSubject(e.target.value)}
                   required
                   className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 pl-9 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:placeholder-slate-400 dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
+                <datalist id="upload-subjects-datalist">
+                  {availableSubjectsForUpload.map((subj) => (
+                    <option key={subj} value={subj} />
+                  ))}
+                </datalist>
               </div>
+
+              {/* Quick Select Chips from Existing Subjects */}
+              {availableSubjectsForUpload.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">Existing:</span>
+                  {availableSubjectsForUpload.map((subj) => (
+                    <button
+                      key={subj}
+                      type="button"
+                      onClick={() => setUploadSubject(subj)}
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-all ${
+                        uploadSubject.trim() === subj
+                          ? "bg-teal-500 text-white shadow-xs"
+                          : "bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-750"
+                      }`}
+                    >
+                      {subj}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Document Display Name Input */}
@@ -824,17 +884,56 @@ export const PdfManagementSection: React.FC = () => {
               </div>
 
               <div>
-                <label htmlFor="editSubj" className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                  Subject Name
-                </label>
+                <div className="mb-1 flex items-center justify-between">
+                  <label htmlFor="editSubj" className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Subject Name
+                  </label>
+                  {availableSubjectsForEdit.length > 0 && (
+                    <span className="text-[10px] font-semibold text-teal-600 dark:text-teal-400">
+                      {availableSubjectsForEdit.length} in Sem {editSemester}
+                    </span>
+                  )}
+                </div>
                 <input
                   id="editSubj"
                   type="text"
+                  list="edit-subjects-datalist"
+                  placeholder={
+                    availableSubjectsForEdit.length > 0
+                      ? "Choose existing or type new..."
+                      : "Subject Name"
+                  }
                   value={editSubject}
                   onChange={(e) => setEditSubject(e.target.value)}
                   required
                   className="h-10 w-full rounded-xl border border-slate-300/80 bg-slate-50/80 px-3 py-2 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700/80 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900"
                 />
+                <datalist id="edit-subjects-datalist">
+                  {availableSubjectsForEdit.map((subj) => (
+                    <option key={subj} value={subj} />
+                  ))}
+                </datalist>
+
+                {/* Quick Select Chips from Existing Subjects */}
+                {availableSubjectsForEdit.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">Existing:</span>
+                    {availableSubjectsForEdit.map((subj) => (
+                      <button
+                        key={subj}
+                        type="button"
+                        onClick={() => setEditSubject(subj)}
+                        className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold transition-all ${
+                          editSubject.trim() === subj
+                            ? "bg-teal-500 text-white shadow-xs"
+                            : "bg-slate-100 text-slate-600 hover:bg-teal-50 hover:text-teal-600 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-750"
+                        }`}
+                      >
+                        {subj}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>
