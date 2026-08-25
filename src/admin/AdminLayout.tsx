@@ -13,6 +13,8 @@ import {
   Lock,
   GraduationCap,
   Sparkles,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { Link } from "react-router-dom";
 
@@ -34,6 +36,7 @@ export const AdminLayout: React.FC = () => {
 
   const [activeTab, setActiveTab] = useState<AdminTab>("dashboard");
   const [adminPassword, setAdminPassword] = useState("");
+  const [showAdminPassword, setShowAdminPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false); // Disabled by default
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -154,14 +157,27 @@ export const AdminLayout: React.FC = () => {
                       </div>
                       <input
                         id="adminPassword"
-                        type="password"
+                        type={showAdminPassword ? "text" : "password"}
                         placeholder="Enter master password..."
                         value={adminPassword}
                         onChange={(e) => setAdminPassword(e.target.value)}
                         required
                         autoFocus
-                        className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/80 pl-10 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900 dark:focus:ring-teal-500/20"
+                        className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/80 pl-10 pr-10 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900 dark:focus:ring-teal-500/20"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowAdminPassword(!showAdminPassword)}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
+                        tabIndex={-1}
+                        title={showAdminPassword ? "Hide password" : "Show password"}
+                      >
+                        {showAdminPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
                     </div>
                   </div>
 

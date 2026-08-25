@@ -23,6 +23,8 @@ import {
   Sparkles,
   ExternalLink,
   Heart,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 
@@ -52,6 +54,7 @@ export const StudentArchivePage: React.FC = () => {
   // Authentication gate states
   const [authPassword, setAuthPassword] = useState("");
   const [authUserId, setAuthUserId] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
 
@@ -431,14 +434,27 @@ export const StudentArchivePage: React.FC = () => {
                       </div>
                       <input
                         id="password"
-                        type="password"
+                        type={showPassword ? "text" : "password"}
                         placeholder="Enter access password..."
                         value={authPassword}
                         onChange={(e) => setAuthPassword(e.target.value)}
                         required
                         autoFocus={authMode === "universal"}
-                        className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/80 pl-10 pr-3 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900 dark:focus:ring-teal-500/20"
+                        className="h-11 w-full rounded-xl border border-slate-300/90 bg-slate-50/80 pl-10 pr-10 text-sm font-medium text-slate-900 transition-all focus:border-teal-500 focus:bg-white focus:ring-4 focus:ring-teal-500/15 dark:border-slate-700 dark:bg-slate-800/80 dark:text-white dark:focus:border-teal-500 dark:focus:bg-slate-900 dark:focus:ring-teal-500/20"
                       />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
+                        tabIndex={-1}
+                        title={showPassword ? "Hide password" : "Show password"}
+                      >
+                        {showPassword ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </button>
                     </div>
                   </div>
 
