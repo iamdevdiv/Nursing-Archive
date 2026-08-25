@@ -553,31 +553,26 @@ export const PdfManagementSection: React.FC = () => {
             </div>
           </div>
 
-          {/* Auto-Convert Slider for DOCX/Word files (Enabled by default) */}
-          {isSelectedFileDocx && (
-            <div className="flex items-center justify-between rounded-xl border border-teal-200/70 bg-teal-50/50 px-3.5 py-2.5 dark:border-teal-900/50 dark:bg-teal-950/20 animate-fadeIn">
-              <div className="flex items-center gap-2">
-                <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  Auto-convert to PDF
-                </span>
-              </div>
-
-              {/* Switch Toggle */}
-              <label className="relative inline-flex cursor-pointer items-center">
-                <input
-                  type="checkbox"
-                  checked={autoConvertToPdf}
-                  onChange={(e) => setAutoConvertToPdf(e.target.checked)}
-                  className="peer sr-only"
-                />
-                <div className="peer h-5 w-9 rounded-full bg-slate-200 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-teal-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:bg-slate-700"></div>
+          {/* Bottom Actions Row */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            {isSelectedFileDocx ? (
+              <label className="inline-flex cursor-pointer items-center gap-2.5 rounded-xl border border-teal-200/80 bg-teal-50/60 px-3.5 py-2 text-xs font-semibold text-slate-800 transition-colors hover:bg-teal-50 dark:border-teal-900/50 dark:bg-teal-950/30 dark:text-slate-200 animate-fadeIn">
+                <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span>Auto-convert to PDF</span>
+                <div className="relative inline-flex items-center ml-1">
+                  <input
+                    type="checkbox"
+                    checked={autoConvertToPdf}
+                    onChange={(e) => setAutoConvertToPdf(e.target.checked)}
+                    className="peer sr-only"
+                  />
+                  <div className="peer h-5 w-9 rounded-full bg-slate-300/80 after:absolute after:left-[2px] after:top-[2px] after:h-4 after:w-4 after:rounded-full after:border after:border-gray-300 after:bg-white after:transition-all after:content-[''] peer-checked:bg-teal-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none dark:bg-slate-700"></div>
+                </div>
               </label>
-            </div>
-          )}
+            ) : (
+              <div />
+            )}
 
-          {/* Submit Button */}
-          <div className="flex justify-end pt-1">
             <button
               type="submit"
               disabled={uploading || !selectedFile}
