@@ -22,13 +22,14 @@ import {
   X,
   Sparkles,
   ExternalLink,
-  Heart,
   Eye,
   EyeOff,
+  Smartphone,
 } from "lucide-react";
 import confetti from "canvas-confetti";
 
 import { useAuth } from "../context/AuthContext";
+import { usePwaInstall } from "../hooks/usePwaInstall";
 import api, {
   PdfItem,
   getPdfViewUrl,
@@ -50,6 +51,8 @@ export const StudentArchivePage: React.FC = () => {
     studentLogout,
     loading: authLoading,
   } = useAuth();
+
+  const { isInstallable, isStandalone, installApp } = usePwaInstall();
 
   // Authentication gate states
   const [authPassword, setAuthPassword] = useState("");
@@ -346,6 +349,18 @@ export const StudentArchivePage: React.FC = () => {
                 </button>
               </div>
             )}
+            {isInstallable && !isStandalone && (
+              <button
+                type="button"
+                onClick={installApp}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 px-2.5 py-1.5 text-xs font-bold text-white shadow-sm shadow-teal-500/20 transition-all hover:from-teal-600 hover:to-emerald-600 active:scale-95"
+                title="Install Nursing Archive App"
+              >
+                <Smartphone className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Install App</span>
+              </button>
+            )}
+
             <div className="rounded-xl border border-slate-200/80 bg-white/80 p-0.5 shadow-sm transition-transform active:scale-95 dark:border-slate-800 dark:bg-slate-900/80">
               <DarkThemeToggle />
             </div>

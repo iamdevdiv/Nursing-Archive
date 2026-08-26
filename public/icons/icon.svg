@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <!-- Background Gradient -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#111c2e" />
+      <stop offset="100%" stop-color="#042f2e" />
+    </linearGradient>
+
+    <!-- Main Emerald/Teal Brand Gradient -->
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="50%" stop-color="#14b8a6" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+
+    <!-- Glow Gradient -->
+    <linearGradient id="glowGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#14b8a6" />
+    </linearGradient>
+
+    <!-- Shadow filter -->
+    <filter id="dropGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#0d9488" flood-opacity="0.4" />
+    </filter>
+  </defs>
+
+  <!-- Base Rounded Container -->
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+  <rect width="504" height="504" x="4" y="4" rx="116" fill="none" stroke="url(#tealGrad)" stroke-width="4" stroke-opacity="0.35" />
+
+  <!-- Inner Ambient Glow Circle -->
+  <circle cx="256" cy="256" r="170" fill="#14b8a6" opacity="0.08" filter="blur(30px)" />
+
+  <!-- Main Symbol: Medical Cross + Open Archive Book Motif -->
+  <g filter="url(#dropGlow)">
+    <!-- Open Book Base / Wings -->
+    <path
+      d="M 120 330 C 180 300 240 310 256 345 C 272 310 332 300 392 330 C 392 230 392 195 392 195 C 332 165 272 175 256 210 C 240 175 180 165 120 195 Z"
+      fill="url(#tealGrad)"
+      opacity="0.95"
+    />
+
+    <!-- Book Center Spine Divider -->
+    <path
+      d="M 256 210 L 256 345"
+      stroke="#0f172a"
+      stroke-width="8"
+      stroke-linecap="round"
+    />
+
+    <!-- Medical Plus / Cross Overlay in Center -->
+    <g transform="translate(256, 175)">
+      <!-- Cross Horizontal Bar -->
+      <rect x="-42" y="-14" width="84" height="28" rx="8" fill="#ffffff" />
+      <!-- Cross Vertical Bar -->
+      <rect x="-14" y="-42" width="28" height="84" rx="8" fill="#ffffff" />
+      <!-- Small Center Accent -->
+      <circle cx="0" cy="0" r="5" fill="#0d9488" />
+    </g>
+
+    <!-- Pulse / Heartbeat Line Wave across bottom of pages -->
+    <path
+      d="M 140 280 L 195 280 L 210 255 L 225 305 L 245 270 L 256 285 L 267 270 L 287 305 L 302 255 L 317 280 L 372 280"
+      fill="none"
+      stroke="#ffffff"
+      stroke-width="7"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      opacity="0.95"
+    />
+
+    <!-- Subtle Page Lines -->
+    <path d="M 145 225 C 180 205 220 212 235 230" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.6" />
+    <path d="M 367 225 C 332 205 292 212 277 230" fill="none" stroke="#ffffff" stroke-width="4" stroke-linecap="round" opacity="0.6" />
+  </g>
+</svg>

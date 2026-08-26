@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#042f2e" />
+    </linearGradient>
+    <linearGradient id="tealGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2dd4bf" />
+      <stop offset="50%" stop-color="#14b8a6" />
+      <stop offset="100%" stop-color="#0d9488" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)" />
+
+  <g transform="translate(0, 10)">
+    <!-- Open Book Base -->
+    <path
+      d="M 120 330 C 180 300 240 310 256 345 C 272 310 332 300 392 330 C 392 230 392 195 392 195 C 332 165 272 175 256 210 C 240 175 180 165 120 195 Z"
+      fill="url(#tealGrad)"
+    />
+
+    <!-- Medical Plus / Cross Overlay in Center -->
+    <g transform="translate(256, 175)">
+      <rect x="-42" y="-14" width="84" height="28" rx="8" fill="#ffffff" />
+      <rect x="-14" y="-42" width="28" height="84" rx="8" fill="#ffffff" />
+    </g>
+
+    <!-- Pulse Wave -->
+    <path
+      d="M 140 280 L 195 280 L 210 255 L 225 305 L 245 270 L 256 285 L 267 270 L 287 305 L 302 255 L 317 280 L 372 280"
+      fill="none"
+      stroke="#ffffff"
+      stroke-width="8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+  </g>
+</svg>
