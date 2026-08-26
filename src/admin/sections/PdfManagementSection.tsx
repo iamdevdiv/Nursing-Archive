@@ -21,6 +21,7 @@ import {
 import api, {
   PdfItem,
   getPdfViewUrl,
+  openPdfViewer,
   getPdfDownloadUrl,
   getAdminFormatDownloadUrl,
   isPdfDocument,
@@ -749,9 +750,7 @@ export const PdfManagementSection: React.FC = () => {
                         {pdf.hasPdf !== false && (
                           <button
                             type="button"
-                            onClick={() =>
-                              window.open(getPdfViewUrl(pdf._id), "_blank")
-                            }
+                            onClick={() => openPdfViewer(pdf._id)}
                             title="Open PDF in New Tab"
                             className="rounded-lg border border-slate-200/80 bg-white p-1.5 text-slate-600 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-teal-500/50 dark:hover:text-teal-400"
                           >

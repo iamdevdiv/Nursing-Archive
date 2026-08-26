@@ -145,7 +145,42 @@ async function ensurePdfKey(pdf) {
   return null;
 }
 
-// 3. View PDF inline (Open in new tab without downloading)
+// 3a. Get direct high-speed presigned view URL for inline browser tab rendering
+router.get("/:id/view-url", async (req, res) => {
+  try {
+    const pdf = await Pdf.findById(req.params.id);
+    if (!pdf) {
+      return res.status(404).json({ success: false, message: "Document not found" });
+    }
+
+    const targetKey = await ensurePdfKey(pdf);
+    if (!targetKey) {
+      return res.status(400).json({
+        success: false,
+        message: "Word (.docx) documents cannot be previewed inline in browser tabs. Please use download.",
+      });
+    }
+
+    if (pdf.storageType === "r2" || targetKey) {
+      try {
+        const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
+        if (presignedUrl) {
+          return res.json({ success: true, url: presignedUrl });
+        }
+      } catch (r2Err) {
+        console.error("R2 view-url error:", r2Err);
+      }
+    }
+
+    // Local fallback URL
+    return res.json({ success: true, url: `/api/pdfs/${pdf._id}/view` });
+  } catch (error) {
+    console.error("Error getting view URL:", error);
+    return res.status(500).json({ success: false, message: "Failed to generate view URL" });
+  }
+});
+
+// 3b. View PDF inline (Open in new tab without downloading)
 router.get("/:id/view", async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);

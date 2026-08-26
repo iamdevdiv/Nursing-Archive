@@ -14,6 +14,7 @@ import api, {
   AdminStats,
   PdfItem,
   getPdfViewUrl,
+  openPdfViewer,
   getPdfDownloadUrl,
   isPdfDocument,
   isDocxDocument,
@@ -241,7 +242,7 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
                       {isPdfDocument(pdf) ? (
                         <button
                           type="button"
-                          onClick={() => window.open(getPdfViewUrl(pdf._id), "_blank")}
+                          onClick={() => openPdfViewer(pdf._id)}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200/80 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/50 hover:text-teal-600 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:text-teal-400"
                         >
                           <ExternalLink className="h-3 w-3" />

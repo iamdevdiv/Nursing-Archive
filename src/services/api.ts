@@ -102,6 +102,20 @@ export const getApiBaseUrl = () => API_BASE_URL;
 // Helper to construct PDF direct view URL (without download)
 export const getPdfViewUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/view`;
 
+// Helper to open PDF viewer directly in a new tab without Service Worker navigation capture
+export const openPdfViewer = async (id: string) => {
+  try {
+    const res = await api.get(`/pdfs/${id}/view-url`);
+    if (res.data?.success && res.data?.url) {
+      window.open(res.data.url, "_blank");
+      return;
+    }
+  } catch (e) {
+    console.warn("Direct view-url fetch failed, using fallback view route:", e);
+  }
+  window.open(getPdfViewUrl(id), "_blank");
+};
+
 // Helper to construct direct download URL (uses document's active format or specific format)
 export const getPdfDownloadUrl = (id: string, format?: "pdf" | "docx") =>
   format ? `${API_BASE_URL}/pdfs/${id}/download?format=${format}` : `${API_BASE_URL}/pdfs/${id}/download`;

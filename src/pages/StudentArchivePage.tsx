@@ -34,6 +34,7 @@ import { usePwaInstall } from "../hooks/usePwaInstall";
 import api, {
   PdfItem,
   getPdfViewUrl,
+  openPdfViewer,
   getPdfDownloadUrl,
   isPdfDocument,
   isDocxDocument,
@@ -757,9 +758,7 @@ export const StudentArchivePage: React.FC = () => {
                               {/* Open in new tab without downloading (PDF only) */}
                               <button
                                 type="button"
-                                onClick={() =>
-                                  window.open(getPdfViewUrl(pdf._id), "_blank")
-                                }
+                                onClick={() => openPdfViewer(pdf._id)}
                                 className="group/btn flex h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-slate-200/90 bg-slate-50/70 text-xs font-bold text-slate-700 transition-all duration-150 hover:border-teal-500/50 hover:bg-teal-50/60 hover:text-teal-700 active:scale-95 dark:border-slate-700/80 dark:bg-slate-800/70 dark:text-slate-200 dark:hover:border-teal-500/50 dark:hover:bg-slate-800 dark:hover:text-teal-300"
                               >
                                 <ExternalLink className="h-3.5 w-3.5 transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5 text-teal-600 dark:text-teal-400" />
