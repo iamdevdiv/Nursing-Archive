@@ -22,6 +22,7 @@ import {
   X,
   Sparkles,
   ExternalLink,
+  Heart,
   Eye,
   EyeOff,
   Smartphone,
