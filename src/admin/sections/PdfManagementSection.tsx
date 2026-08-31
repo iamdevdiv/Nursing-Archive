@@ -40,6 +40,8 @@ export const PdfManagementSection: React.FC = () => {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [autoConvertToPdf, setAutoConvertToPdf] = useState<boolean>(true);
   const [uploading, setUploading] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<number>(0);
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "converting" | "saving">("idle");
   const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
@@ -201,6 +203,8 @@ export const PdfManagementSection: React.FC = () => {
     }
 
     setUploading(true);
+    setUploadProgress(0);
+    setUploadPhase("uploading");
 
     try {
       // Step 1: Request presigned upload URL from backend
@@ -210,12 +214,31 @@ export const PdfManagementSection: React.FC = () => {
       });
 
       if (urlRes.data.success && urlRes.data.useDirectUpload) {
-        // Step 2a: Direct Browser-to-Cloudflare-R2 Upload (Bypasses Vercel 4.5MB limit entirely)
+        // Step 2a: Direct Browser-to-Cloudflare-R2 Upload with progress tracking
         await axios.put(urlRes.data.uploadUrl, selectedFile, {
           headers: {
             "Content-Type": selectedFile.type || "application/octet-stream",
           },
+          onUploadProgress: (progressEvent) => {
+            if (progressEvent.total) {
+              const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+              setUploadProgress(percent);
+              if (percent >= 100) {
+                if (isSelectedFileDocx && autoConvertToPdf) {
+                  setUploadPhase("converting");
+                } else {
+                  setUploadPhase("saving");
+                }
+              }
+            }
+          },
         });
+
+        if (isSelectedFileDocx && autoConvertToPdf) {
+          setUploadPhase("converting");
+        } else {
+          setUploadPhase("saving");
+        }
 
         // Step 3a: Register metadata in MongoDB (Triggering Adobe auto-conversion if DOCX)
         const saveRes = await api.post("/pdfs/save-metadata", {
@@ -230,6 +253,7 @@ export const PdfManagementSection: React.FC = () => {
         });
 
         if (saveRes.data.success) {
+          setUploadProgress(100);
           setUploadSuccess(
             `Successfully uploaded "${saveRes.data.pdf.displayName}" to Semester ${saveRes.data.pdf.semester}`
           );
@@ -240,7 +264,7 @@ export const PdfManagementSection: React.FC = () => {
           fetchPdfs();
         }
       } else {
-        // Step 2b: Fallback Server-Side Upload (For local development or when R2 is offline)
+        // Step 2b: Fallback Server-Side Upload with progress tracking
         const formData = new FormData();
         formData.append("file", selectedFile);
         formData.append("semester", uploadSemester.toString());
@@ -250,9 +274,19 @@ export const PdfManagementSection: React.FC = () => {
 
         const res = await api.post("/pdfs/upload", formData, {
           headers: { "Content-Type": "multipart/form-data" },
+          onUploadProgress: (progressEvent) => {
+            if (progressEvent.total) {
+              const percent = Math.round((progressEvent.loaded * 100) / progressEvent.total);
+              setUploadProgress(percent);
+              if (percent >= 100) {
+                setUploadPhase("saving");
+              }
+            }
+          },
         });
 
         if (res.data.success) {
+          setUploadProgress(100);
           setUploadSuccess(
             `Successfully uploaded "${res.data.pdf.displayName}" to Semester ${res.data.pdf.semester}`
           );
@@ -270,6 +304,8 @@ export const PdfManagementSection: React.FC = () => {
       );
     } finally {
       setUploading(false);
+      setUploadPhase("idle");
+      setTimeout(() => setUploadProgress(0), 1000);
     }
   };
 
@@ -554,6 +590,66 @@ export const PdfManagementSection: React.FC = () => {
             </div>
           </div>
 
+          {/* Active Upload Progress Bar & Percentage */}
+          {uploading && (
+            <div className="rounded-2xl border border-teal-500/30 bg-teal-50/50 p-4 dark:border-teal-800/60 dark:bg-teal-950/30 animate-fadeIn">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <div className="flex items-center gap-2">
+                  <Spinner size="sm" color="info" />
+                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    {uploadPhase === "uploading" && (
+                      <span>
+                        Uploading to cloud storage...{" "}
+                        <span className="text-teal-600 dark:text-teal-400 font-extrabold">{uploadProgress}%</span>
+                      </span>
+                    )}
+                    {uploadPhase === "converting" && (
+                      <span className="flex items-center gap-1.5 text-teal-700 dark:text-teal-300">
+                        <Sparkles className="h-3.5 w-3.5 animate-spin text-teal-500" />
+                        Converting DOCX to PDF (Adobe API)...
+                      </span>
+                    )}
+                    {uploadPhase === "saving" && (
+                      <span>Finalizing &amp; saving document...</span>
+                    )}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="font-heading text-xs font-black text-teal-600 dark:text-teal-400">
+                    {uploadProgress}%
+                  </span>
+                </div>
+              </div>
+
+              {/* Progress Bar Track */}
+              <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-slate-200/90 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r from-teal-500 via-emerald-400 to-teal-500 transition-all duration-200 ease-out shadow-sm shadow-teal-500/40 ${
+                    uploadPhase === "converting" ? "animate-pulse" : ""
+                  }`}
+                  style={{ width: `${Math.max(uploadProgress, 4)}%` }}
+                />
+              </div>
+
+              {/* Byte Size / Details */}
+              {selectedFile && uploadProgress > 0 && (
+                <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+                  <span>
+                    {formatFileSize((selectedFile.size * uploadProgress) / 100)} / {formatFileSize(selectedFile.size)}
+                  </span>
+                  <span>
+                    {uploadPhase === "converting"
+                      ? "Processing high-fidelity PDF"
+                      : uploadProgress === 100
+                      ? "Upload complete"
+                      : `${selectedFile.name}`}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Bottom Actions Row */}
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             {isSelectedFileDocx ? (
@@ -583,9 +679,11 @@ export const PdfManagementSection: React.FC = () => {
                 <>
                   <Spinner size="sm" />
                   <span>
-                    {isSelectedFileDocx && autoConvertToPdf
-                      ? "Uploading & Converting to PDF..."
-                      : "Uploading Document..."}
+                    {uploadPhase === "converting"
+                      ? "Converting to PDF..."
+                      : uploadPhase === "saving"
+                      ? "Saving Document..."
+                      : `Uploading (${uploadProgress}%)...`}
                   </span>
                 </>
               ) : (
