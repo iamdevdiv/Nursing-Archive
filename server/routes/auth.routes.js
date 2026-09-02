@@ -32,6 +32,10 @@ router.get("/mode", async (req, res) => {
     return res.json({
       success: true,
       authMode: config.authMode || "universal",
+      maintenanceMode: !!config.maintenanceMode,
+      maintenanceMessage:
+        config.maintenanceMessage ||
+        "Nursing Archive is currently undergoing scheduled maintenance and system optimization. Please check back shortly.",
     });
   } catch (error) {
     console.error("Error fetching auth mode:", error);
@@ -53,6 +57,16 @@ router.post("/student-login", async (req, res) => {
       return res.status(500).json({
         success: false,
         message: "System configuration not initialized",
+      });
+    }
+
+    if (config.maintenanceMode) {
+      return res.status(503).json({
+        success: false,
+        maintenance: true,
+        message:
+          config.maintenanceMessage ||
+          "Nursing Archive is currently undergoing scheduled maintenance. Please check back shortly.",
       });
     }
 

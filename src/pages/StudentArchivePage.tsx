@@ -31,6 +31,7 @@ import confetti from "canvas-confetti";
 
 import { useAuth } from "../context/AuthContext";
 import { usePwaInstall } from "../hooks/usePwaInstall";
+import { MaintenanceScreen } from "../components/MaintenanceScreen";
 import api, {
   PdfItem,
   getPdfViewUrl,
@@ -51,6 +52,9 @@ export const StudentArchivePage: React.FC = () => {
     studentUser,
     studentLogin,
     studentLogout,
+    maintenanceMode,
+    maintenanceMessage,
+    refreshAuthMode,
     loading: authLoading,
   } = useAuth();
 
@@ -309,6 +313,15 @@ export const StudentArchivePage: React.FC = () => {
       setAuthSubmitting(false);
     }
   };
+
+  if (!authLoading && maintenanceMode) {
+    return (
+      <MaintenanceScreen
+        message={maintenanceMessage}
+        onRefresh={refreshAuthMode}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen flex-col justify-between bg-[#f8fafc] text-slate-900 transition-colors duration-300 dark:bg-[#090d16] dark:text-slate-100">

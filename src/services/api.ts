@@ -94,6 +94,8 @@ export interface AdminStats {
   totalUsers: number;
   activeUsers: number;
   authMode: "universal" | "user_based";
+  maintenanceMode: boolean;
+  maintenanceMessage?: string;
   storageBytes: number;
 }
 

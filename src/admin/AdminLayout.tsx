@@ -33,6 +33,7 @@ export const AdminLayout: React.FC = () => {
     isAdminAuthenticated,
     adminLogin,
     adminLogout,
+    maintenanceMode,
     loading: authLoading,
   } = useAuth();
 
@@ -126,6 +127,26 @@ export const AdminLayout: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Maintenance Mode Active Banner */}
+      {isAdminAuthenticated && maintenanceMode && (
+        <div className="border-b border-amber-500/30 bg-amber-500/10 px-3.5 py-2 backdrop-blur-md dark:bg-amber-950/40">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-300">
+              <span className="flex h-2 w-2 rounded-full bg-amber-500 animate-ping" />
+              <span className="font-bold">Maintenance Mode is ACTIVE:</span>
+              <span className="hidden sm:inline">Regular visitors are currently seeing the Under Maintenance screen.</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("security")}
+              className="font-bold text-amber-700 underline hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300"
+            >
+              Manage Settings &rarr;
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Admin Content */}
       <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-3.5 py-5 sm:px-8 sm:py-7">
@@ -310,6 +331,7 @@ export const AdminLayout: React.FC = () => {
                 <DashboardSection
                   onNavigateToUpload={() => setActiveTab("pdfs")}
                   onNavigateToAccess={() => setActiveTab("access")}
+                  onNavigateToSecurity={() => setActiveTab("security")}
                 />
               )}
               {activeTab === "pdfs" && <PdfManagementSection />}

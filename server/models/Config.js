@@ -22,6 +22,14 @@ const configSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    maintenanceMode: {
+      type: Boolean,
+      default: false,
+    },
+    maintenanceMessage: {
+      type: String,
+      default: "Nursing Archive is currently undergoing scheduled maintenance and system optimization. Please check back shortly.",
+    },
   },
   {
     timestamps: true,

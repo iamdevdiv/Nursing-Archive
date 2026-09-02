@@ -8,6 +8,8 @@ import {
   ArrowUpRight,
   ExternalLink,
   Download,
+  Wrench,
+  ShieldCheck,
 } from "lucide-react";
 
 import api, {
@@ -24,10 +26,13 @@ import { formatFileSize, formatUploadDate } from "../../utils/dateFormatter";
 interface DashboardSectionProps {
   onNavigateToUpload: () => void;
   onNavigateToAccess: () => void;
+  onNavigateToSecurity: () => void;
 }
 
 export const DashboardSection: React.FC<DashboardSectionProps> = ({
   onNavigateToUpload,
+  onNavigateToAccess,
+  onNavigateToSecurity,
 }) => {
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [recentPdfs, setRecentPdfs] = useState<PdfItem[]>([]);
@@ -115,60 +120,97 @@ export const DashboardSection: React.FC<DashboardSectionProps> = ({
           <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">Cloudflare R2 storage</span>
         </div>
 
-        {/* Auth Mode */}
-        <div className="group rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-500/5 dark:border-slate-800/80 dark:bg-slate-900/90 sm:p-5">
+        {/* Maintenance / Availability Status */}
+        <div
+          onClick={onNavigateToSecurity}
+          className="group cursor-pointer rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-500/5 dark:border-slate-800/80 dark:bg-slate-900/90 sm:p-5"
+        >
           <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Security Mode</span>
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 transition-colors group-hover:bg-amber-500 group-hover:text-white dark:bg-amber-500/20 dark:text-amber-400">
-              <KeyRound className="h-4 w-4" />
+            <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Archive Status</span>
+            <div
+              className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
+                stats?.maintenanceMode
+                  ? "bg-amber-500/10 text-amber-600 group-hover:bg-amber-500 group-hover:text-white dark:bg-amber-500/20 dark:text-amber-400"
+                  : "bg-emerald-500/10 text-emerald-600 group-hover:bg-emerald-500 group-hover:text-white dark:bg-emerald-500/20 dark:text-emerald-400"
+              }`}
+            >
+              <Wrench className="h-4 w-4" />
             </div>
           </div>
-          <p className="mt-2 font-heading text-sm font-extrabold capitalize text-slate-900 dark:text-white sm:text-base">
-            {stats?.authMode === "universal" ? "Universal" : "User-Based"}
-          </p>
+          <div className="mt-2 flex items-center gap-1.5">
+            <span
+              className={`h-2 w-2 rounded-full ${
+                stats?.maintenanceMode ? "bg-amber-500 animate-ping" : "bg-emerald-500"
+              }`}
+            />
+            <p className="font-heading text-sm font-extrabold capitalize text-slate-900 dark:text-white sm:text-base">
+              {stats?.maintenanceMode ? "Maintenance Active" : "Live & Online"}
+            </p>
+          </div>
           <span className="mt-1 block text-[11px] text-slate-400 dark:text-slate-500">
-            {stats?.authMode === "universal" ? "Single archive password" : `${stats?.activeUsers ?? 0} active users`}
+            {stats?.maintenanceMode
+              ? "Students see maintenance page"
+              : `Auth: ${stats?.authMode === "universal" ? "Universal" : "User-based"}`}
           </span>
         </div>
       </div>
 
       {/* Quick Action Navigation Cards */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         {/* Upload Shortcut Card */}
         <div
           onClick={onNavigateToUpload}
-          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-teal-500/10 via-white to-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-500/10 dark:border-slate-800/80 dark:from-teal-950/30 dark:via-slate-900/90 dark:to-slate-900/90 sm:p-6"
+          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-teal-500/10 via-white to-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-teal-500/10 dark:border-slate-800/80 dark:from-teal-950/30 dark:via-slate-900/90 dark:to-slate-900/90 sm:p-5"
         >
           <div className="flex items-center justify-between">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-teal-500 text-white shadow-md shadow-teal-500/20 transition-transform group-hover:scale-110">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-teal-500 text-white shadow-md shadow-teal-500/20 transition-transform group-hover:scale-110">
               <FileText className="h-5 w-5" />
             </div>
-            <ArrowUpRight className="h-5 w-5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-600 dark:group-hover:text-teal-400" />
+            <ArrowUpRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-teal-600 dark:group-hover:text-teal-400" />
           </div>
-          <h3 className="mt-4 font-heading text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-            Upload &amp; Manage Documents
+          <h3 className="mt-3.5 font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+            Upload Documents
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Add PDF or DOCX lecture files, update titles and semesters, or remove obsolete files.
+            Add lecture notes, auto-convert DOCX to PDF, or update semesters.
           </p>
         </div>
 
         {/* Access Control Shortcut Card */}
         <div
-          onClick={onNavigateToUpload}
-          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-indigo-500/10 via-white to-white p-5 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-indigo-500/10 dark:border-slate-800/80 dark:from-indigo-950/30 dark:via-slate-900/90 dark:to-slate-900/90 sm:p-6"
+          onClick={onNavigateToAccess}
+          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-indigo-500/10 via-white to-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-indigo-500/10 dark:border-slate-800/80 dark:from-indigo-950/30 dark:via-slate-900/90 dark:to-slate-900/90 sm:p-5"
         >
           <div className="flex items-center justify-between">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20 transition-transform group-hover:scale-110">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-md shadow-indigo-500/20 transition-transform group-hover:scale-110">
               <KeyRound className="h-5 w-5" />
             </div>
-            <ArrowUpRight className="h-5 w-5 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
+            <ArrowUpRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
           </div>
-          <h3 className="mt-4 font-heading text-base font-extrabold text-slate-900 dark:text-white sm:text-lg">
-            Manage Access &amp; Passwords
+          <h3 className="mt-3.5 font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+            Access &amp; Passwords
           </h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            Switch between Universal Password &amp; Student IDs, batch generate credentials.
+            Switch Universal vs Student IDs, batch create student accounts.
+          </p>
+        </div>
+
+        {/* Maintenance & Security Shortcut Card */}
+        <div
+          onClick={onNavigateToSecurity}
+          className="group relative cursor-pointer overflow-hidden rounded-2xl border border-slate-200/80 bg-gradient-to-br from-amber-500/10 via-white to-white p-4 shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md hover:shadow-amber-500/10 dark:border-slate-800/80 dark:from-amber-950/30 dark:via-slate-900/90 dark:to-slate-900/90 sm:p-5"
+        >
+          <div className="flex items-center justify-between">
+            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-md shadow-amber-500/20 transition-transform group-hover:scale-110">
+              <Wrench className="h-5 w-5" />
+            </div>
+            <ArrowUpRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-amber-600 dark:group-hover:text-amber-400" />
+          </div>
+          <h3 className="mt-3.5 font-heading text-sm font-extrabold text-slate-900 dark:text-white sm:text-base">
+            Maintenance &amp; Security
+          </h3>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            Toggle maintenance screen, announcement text, &amp; master password.
           </p>
         </div>
       </div>

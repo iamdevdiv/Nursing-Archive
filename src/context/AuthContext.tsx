@@ -12,12 +12,15 @@ interface AuthContextType {
   isStudentAuthenticated: boolean;
   studentUser: StudentUser | null;
   isAdminAuthenticated: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
   loading: boolean;
   studentLogin: (credentials: { password: string; userId?: string }) => Promise<{ success: boolean; message?: string }>;
   adminLogin: (password: string, rememberMe?: boolean) => Promise<{ success: boolean; message?: string }>;
   studentLogout: () => void;
   adminLogout: () => void;
   refreshAuthMode: () => Promise<void>;
+  setMaintenanceModeState: (enabled: boolean, message?: string) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -27,6 +30,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isStudentAuthenticated, setIsStudentAuthenticated] = useState<boolean>(false);
   const [studentUser, setStudentUser] = useState<StudentUser | null>(null);
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [maintenanceMode, setMaintenanceMode] = useState<boolean>(false);
+  const [maintenanceMessage, setMaintenanceMessage] = useState<string>(
+    "Nursing Archive is currently undergoing scheduled maintenance and system optimization. Please check back shortly."
+  );
   const [loading, setLoading] = useState<boolean>(true);
 
   // BroadcastChannel for cross-tab session synchronization (Admin session-only login)
@@ -37,7 +44,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         channel = new BroadcastChannel("nursing_auth_channel");
 
         channel.onmessage = (event) => {
-          const { type, token } = event.data || {};
+          const { type, token, maintenance, message } = event.data || {};
           if (type === "REQUEST_ADMIN_SESSION") {
             const currentToken = getAdminToken();
             if (currentToken && channel) {
@@ -52,6 +59,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             localStorage.removeItem("nursing_admin_token");
             sessionStorage.removeItem("nursing_admin_token");
             setIsAdminAuthenticated(false);
+          } else if (type === "MAINTENANCE_UPDATE") {
+            if (typeof maintenance === "boolean") setMaintenanceMode(maintenance);
+            if (typeof message === "string") setMaintenanceMessage(message);
           }
         };
 
@@ -70,8 +80,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const fetchAuthMode = async () => {
     try {
       const res = await api.get("/auth/mode");
-      if (res.data && res.data.authMode) {
-        setAuthMode(res.data.authMode);
+      if (res.data) {
+        if (res.data.authMode) {
+          setAuthMode(res.data.authMode);
+        }
+        if (typeof res.data.maintenanceMode === "boolean") {
+          setMaintenanceMode(res.data.maintenanceMode);
+        }
+        if (res.data.maintenanceMessage) {
+          setMaintenanceMessage(res.data.maintenanceMessage);
+        }
       }
     } catch (err) {
       console.warn("Failed to fetch auth mode:", err);
@@ -203,6 +221,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch (_) {}
   };
 
+  const setMaintenanceModeState = (enabled: boolean, message?: string) => {
+    setMaintenanceMode(enabled);
+    if (message) setMaintenanceMessage(message);
+
+    try {
+      if ("BroadcastChannel" in window) {
+        const channel = new BroadcastChannel("nursing_auth_channel");
+        channel.postMessage({
+          type: "MAINTENANCE_UPDATE",
+          maintenance: enabled,
+          message: message || maintenanceMessage,
+        });
+        channel.close();
+      }
+    } catch (_) {}
+  };
+
   return (
     <AuthContext.Provider
       value={{
@@ -210,12 +245,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isStudentAuthenticated,
         studentUser,
         isAdminAuthenticated,
+        maintenanceMode,
+        maintenanceMessage,
         loading,
         studentLogin,
         adminLogin,
         studentLogout,
         adminLogout,
         refreshAuthMode: fetchAuthMode,
+        setMaintenanceModeState,
       }}
     >
       {children}

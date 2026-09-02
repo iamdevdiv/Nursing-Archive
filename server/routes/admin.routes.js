@@ -39,6 +39,10 @@ router.get("/stats", async (req, res) => {
         totalUsers,
         activeUsers,
         authMode: config?.authMode || "universal",
+        maintenanceMode: !!config?.maintenanceMode,
+        maintenanceMessage:
+          config?.maintenanceMessage ||
+          "Nursing Archive is currently undergoing scheduled maintenance and system optimization. Please check back shortly.",
         storageBytes: totalStorageBytes,
       },
     });
@@ -373,6 +377,46 @@ router.delete("/users/:id", async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Failed to delete user account",
+      error: error.message,
+    });
+  }
+});
+
+// 9. Toggle & Update Maintenance Mode
+router.put("/maintenance", async (req, res) => {
+  try {
+    const { maintenanceMode, maintenanceMessage } = req.body;
+    let config = await Config.findOne({ key: "system_config" });
+    if (!config) {
+      return res.status(404).json({
+        success: false,
+        message: "System configuration not found",
+      });
+    }
+
+    if (typeof maintenanceMode === "boolean") {
+      config.maintenanceMode = maintenanceMode;
+    }
+
+    if (typeof maintenanceMessage === "string" && maintenanceMessage.trim() !== "") {
+      config.maintenanceMessage = maintenanceMessage.trim();
+    }
+
+    await config.save();
+
+    return res.json({
+      success: true,
+      message: config.maintenanceMode
+        ? "Maintenance mode activated. Regular users will now see the Under Maintenance screen."
+        : "Maintenance mode deactivated. Normal user access restored.",
+      maintenanceMode: config.maintenanceMode,
+      maintenanceMessage: config.maintenanceMessage,
+    });
+  } catch (error) {
+    console.error("Error updating maintenance settings:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update maintenance settings",
       error: error.message,
     });
   }
