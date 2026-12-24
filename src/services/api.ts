@@ -101,8 +101,17 @@ export interface AdminStats {
 
 export const getApiBaseUrl = () => API_BASE_URL;
 
+// A plain browser navigation (a clicked link, window.open) cannot carry an
+// Authorization header, so these direct-link URLs carry the token in the
+// query string instead. The server accepts either.
+const withToken = (url: string) => {
+  const token = getAdminToken() || getStudentToken();
+  if (!token) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+};
+
 // Helper to construct PDF direct view URL (without download)
-export const getPdfViewUrl = (id: string) => `${API_BASE_URL}/pdfs/${id}/view`;
+export const getPdfViewUrl = (id: string) => withToken(`${API_BASE_URL}/pdfs/${id}/view`);
 
 // Helper to open PDF viewer directly in a new tab without Service Worker navigation capture
 export const openPdfViewer = async (id: string) => {
@@ -120,11 +129,11 @@ export const openPdfViewer = async (id: string) => {
 
 // Helper to construct direct download URL (uses document's active format or specific format)
 export const getPdfDownloadUrl = (id: string, format?: "pdf" | "docx") =>
-  format ? `${API_BASE_URL}/pdfs/${id}/download?format=${format}` : `${API_BASE_URL}/pdfs/${id}/download`;
+  withToken(format ? `${API_BASE_URL}/pdfs/${id}/download?format=${format}` : `${API_BASE_URL}/pdfs/${id}/download`);
 
 // Helper for admin to download specific format (PDF or DOCX)
 export const getAdminFormatDownloadUrl = (id: string, format: "pdf" | "docx") =>
-  `${API_BASE_URL}/pdfs/${id}/download?format=${format}`;
+  withToken(`${API_BASE_URL}/pdfs/${id}/download?format=${format}`);
 
 // Helper to check if a document is displayed as a PDF to the user (supports inline viewing)
 export const isPdfDocument = (doc: {

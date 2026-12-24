@@ -5,10 +5,8 @@ import morgan from "morgan";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
-import bcrypt from "bcryptjs";
-
 import { connectDB } from "./config/db.js";
-import { Config } from "./models/Config.js";
+import { getOrCreateSystemConfig } from "./services/systemConfig.js";
 import authRoutes from "./routes/auth.routes.js";
 import pdfRoutes from "./routes/pdf.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
@@ -22,6 +20,10 @@ dotenv.config({ path: path.join(__dirname, "../.env") });
 
 const app = express();
 const PORT = process.env.PORT || 5000;
+
+// Vercel's edge network is the only reverse proxy in front of this server,
+// so its X-Forwarded-For header can be trusted to find the real visitor address.
+app.set("trust proxy", 1);
 
 // Middleware to ensure DB connection on every request (essential for serverless)
 app.use(async (req, res, next) => {
@@ -41,24 +43,7 @@ app.use(async (req, res, next) => {
 // Seed initial default config if database is newly created
 const initSystemConfig = async () => {
   try {
-    const existing = await Config.findOne({ key: "system_config" });
-    if (!existing) {
-      const defaultUniversalHash = await bcrypt.hash("change-me-student", 10);
-      const defaultAdminHash = await bcrypt.hash(
-        process.env.ADMIN_DEFAULT_PASSWORD || "change-me-admin",
-        10
-      );
-
-      await Config.create({
-        key: "system_config",
-        authMode: "universal",
-        universalPasswordHash: defaultUniversalHash,
-        adminPasswordHash: defaultAdminHash,
-      });
-      console.log(
-        "[System Init] Seeded initial system configuration (Default Universal: change-me-student, Default Admin: change-me-admin)"
-      );
-    }
+    await getOrCreateSystemConfig();
   } catch (err) {
     console.warn("[System Init Notice] Config check:", err.message);
   }

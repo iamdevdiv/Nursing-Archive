@@ -4,30 +4,26 @@ import jwt from "jsonwebtoken";
 import { Config } from "../models/Config.js";
 import { User } from "../models/User.js";
 import { requireAdmin, requireStudentOrAdmin } from "../middleware/auth.js";
+import { getOrCreateSystemConfig } from "../services/systemConfig.js";
+import {
+  isLoginBlocked,
+  recordLoginFailure,
+  clearLoginFailures,
+} from "../utils/loginLimit.js";
 
 const router = express.Router();
-const JWT_SECRET =
-  process.env.JWT_SECRET ||
-  "replace_with_a_long_random_string";
+
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  throw new Error(
+    "JWT_SECRET is not set. Add it to the environment before starting the server."
+  );
+}
 
 // 1. Get current public auth mode (universal or user_based)
 router.get("/mode", async (req, res) => {
   try {
-    let config = await Config.findOne({ key: "system_config" });
-    if (!config) {
-      // Create default if not present
-      const defaultUniversalHash = await bcrypt.hash("change-me-student", 10);
-      const defaultAdminHash = await bcrypt.hash(
-        process.env.ADMIN_DEFAULT_PASSWORD || "change-me-admin",
-        10
-      );
-      config = await Config.create({
-        key: "system_config",
-        authMode: "universal",
-        universalPasswordHash: defaultUniversalHash,
-        adminPasswordHash: defaultAdminHash,
-      });
-    }
+    const config = await getOrCreateSystemConfig();
 
     return res.json({
       success: true,
@@ -52,13 +48,14 @@ router.post("/student-login", async (req, res) => {
   try {
     const { password, userId } = req.body;
 
-    const config = await Config.findOne({ key: "system_config" });
-    if (!config) {
-      return res.status(500).json({
+    if (isLoginBlocked(req, "student")) {
+      return res.status(429).json({
         success: false,
-        message: "System configuration not initialized",
+        message: "Too many failed attempts. Try again in 15 minutes.",
       });
     }
+
+    const config = await getOrCreateSystemConfig();
 
     if (config.maintenanceMode) {
       return res.status(503).json({
@@ -85,11 +82,13 @@ router.post("/student-login", async (req, res) => {
         config.universalPasswordHash
       );
       if (!isMatch) {
+        recordLoginFailure(req, "student");
         return res.status(401).json({
           success: false,
           message: "Incorrect archive access password",
         });
       }
+      clearLoginFailures(req, "student");
 
       const token = jwt.sign(
         { role: "universal", access: "student" },
@@ -116,6 +115,7 @@ router.post("/student-login", async (req, res) => {
       const user = await User.findOne({ customId: formattedId });
 
       if (!user) {
+        recordLoginFailure(req, "student");
         return res.status(401).json({
           success: false,
           message: "Invalid User ID or Password",
@@ -131,11 +131,13 @@ router.post("/student-login", async (req, res) => {
 
       const isMatch = await bcrypt.compare(password, user.passwordHash);
       if (!isMatch) {
+        recordLoginFailure(req, "student");
         return res.status(401).json({
           success: false,
           message: "Invalid User ID or Password",
         });
       }
+      clearLoginFailures(req, "student");
 
       const token = jwt.sign(
         {
@@ -180,27 +182,23 @@ router.post("/admin-login", async (req, res) => {
         .json({ success: false, message: "Password is required" });
     }
 
-    let config = await Config.findOne({ key: "system_config" });
-    if (!config) {
-      const defaultUniversalHash = await bcrypt.hash("change-me-student", 10);
-      const defaultAdminHash = await bcrypt.hash(
-        process.env.ADMIN_DEFAULT_PASSWORD || "change-me-admin",
-        10
-      );
-      config = await Config.create({
-        key: "system_config",
-        authMode: "universal",
-        universalPasswordHash: defaultUniversalHash,
-        adminPasswordHash: defaultAdminHash,
+    if (isLoginBlocked(req, "admin")) {
+      return res.status(429).json({
+        success: false,
+        message: "Too many failed attempts. Try again in 15 minutes.",
       });
     }
 
+    const config = await getOrCreateSystemConfig();
+
     const isMatch = await bcrypt.compare(password, config.adminPasswordHash);
     if (!isMatch) {
+      recordLoginFailure(req, "admin");
       return res
         .status(401)
         .json({ success: false, message: "Invalid admin password" });
     }
+    clearLoginFailures(req, "admin");
 
     // 30 days if rememberMe is checked, otherwise 24 hours (session)
     const expiresIn = rememberMe ? "30d" : "24h";

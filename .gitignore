@@ -25,3 +25,6 @@ dist-ssr
 *.sw?
 
 .env
+
+# Local disk fallback for document storage; production uses Cloudflare R2
+server/uploads

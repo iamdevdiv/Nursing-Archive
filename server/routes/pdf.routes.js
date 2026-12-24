@@ -20,6 +20,9 @@ import { isAdobeConfigured, convertDocxToPdf } from "../services/adobePdfService
 
 const router = express.Router();
 
+// Lets search text contain characters such as "(" without being read as regex syntax
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 // Helper to determine format from extension / mime
 const detectFormat = (filename = "", mime = "") => {
   const ext = path.extname(filename).toLowerCase();
@@ -44,7 +47,7 @@ router.get("/", requireStudentOrAdmin, async (req, res) => {
     }
 
     if (search && search.trim() !== "") {
-      const searchRegex = new RegExp(search.trim(), "i");
+      const searchRegex = new RegExp(escapeRegex(search.trim()), "i");
       filter.$or = [
         { displayName: searchRegex },
         { subject: searchRegex },
@@ -146,7 +149,7 @@ async function ensurePdfKey(pdf) {
 }
 
 // 3a. Get direct high-speed presigned view URL for inline browser tab rendering
-router.get("/:id/view-url", async (req, res) => {
+router.get("/:id/view-url", requireStudentOrAdmin, async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);
     if (!pdf) {
@@ -161,7 +164,7 @@ router.get("/:id/view-url", async (req, res) => {
       });
     }
 
-    if (pdf.storageType === "r2" || targetKey) {
+    if (pdf.storageType === "r2") {
       try {
         const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
         if (presignedUrl) {
@@ -181,7 +184,7 @@ router.get("/:id/view-url", async (req, res) => {
 });
 
 // 3b. View PDF inline (Open in new tab without downloading)
-router.get("/:id/view", async (req, res) => {
+router.get("/:id/view", requireStudentOrAdmin, async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);
     if (!pdf) {
@@ -196,7 +199,7 @@ router.get("/:id/view", async (req, res) => {
     }
 
     // Cloudflare R2 Storage (Direct high-speed presigned stream/redirect)
-    if (pdf.storageType === "r2" || targetKey) {
+    if (pdf.storageType === "r2") {
       try {
         const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
         if (presignedUrl) {
@@ -240,7 +243,7 @@ router.get("/:id/view", async (req, res) => {
 });
 
 // 4. Download document directly (Supports ?format=pdf and ?format=docx for admins)
-router.get("/:id/download", async (req, res) => {
+router.get("/:id/download", requireStudentOrAdmin, async (req, res) => {
   try {
     const pdf = await Pdf.findById(req.params.id);
     if (!pdf) {
@@ -289,7 +292,7 @@ router.get("/:id/download", async (req, res) => {
     const downloadName = `${baseName}${ext}`;
 
     // Cloudflare R2 Storage (Direct download presigned redirect)
-    if (pdf.storageType === "r2" || targetKey) {
+    if (pdf.storageType === "r2") {
       try {
         const presignedDownloadUrl = await getR2PresignedDownloadUrl(targetKey, baseName, ext);
         if (presignedDownloadUrl) {
