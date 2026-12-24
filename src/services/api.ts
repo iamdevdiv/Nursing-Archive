@@ -117,7 +117,7 @@ export const getPdfViewUrl = (id: string) => withToken(`${API_BASE_URL}/pdfs/${i
 export const openPdfViewer = async (id: string) => {
   try {
     const res = await api.get(`/pdfs/${id}/view-url`);
-    if (res.data?.success && res.data?.url) {
+    if (res.data?.success && res.data?.url?.startsWith("http")) {
       window.open(res.data.url, "_blank");
       return;
     }

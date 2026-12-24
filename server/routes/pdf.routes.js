@@ -164,7 +164,7 @@ router.get("/:id/view-url", requireStudentOrAdmin, async (req, res) => {
       });
     }
 
-    if (pdf.storageType === "r2") {
+    if (pdf.storageType === "r2" || isR2Configured()) {
       try {
         const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
         if (presignedUrl) {
@@ -199,7 +199,7 @@ router.get("/:id/view", requireStudentOrAdmin, async (req, res) => {
     }
 
     // Cloudflare R2 Storage (Direct high-speed presigned stream/redirect)
-    if (pdf.storageType === "r2") {
+    if (pdf.storageType === "r2" || isR2Configured()) {
       try {
         const presignedUrl = await getR2PresignedViewUrl(targetKey, pdf.displayName, ".pdf");
         if (presignedUrl) {
@@ -292,7 +292,7 @@ router.get("/:id/download", requireStudentOrAdmin, async (req, res) => {
     const downloadName = `${baseName}${ext}`;
 
     // Cloudflare R2 Storage (Direct download presigned redirect)
-    if (pdf.storageType === "r2") {
+    if (pdf.storageType === "r2" || isR2Configured()) {
       try {
         const presignedDownloadUrl = await getR2PresignedDownloadUrl(targetKey, baseName, ext);
         if (presignedDownloadUrl) {
